@@ -24,7 +24,6 @@ qt_add_qml_module(appGestionAbsences
         ui/components/PageDrawer.qml ui/pages/GestionEtudiants.qml ui/pages/Synthese.qml
     # Moved sources organized in folders
     SOURCES managers/absencedatabasemanager.h managers/absencedatabasemanager.cpp
-    SOURCES modules/manageselectedsectionmodule.h modules/manageselectedsectionmodule.cpp
     SOURCES misc/misc.h misc/misc.cpp
     SOURCES models/sectionmodel.h models/sectionmodel.cpp
     SOURCES models/modulemodel.h models/modulemodel.cpp
@@ -36,11 +35,11 @@ qt_add_qml_module(appGestionAbsences
     SOURCES misc/basemodel.h misc/basemodel.cpp
     SOURCES misc/basemanager.h misc/basemanager.cpp
     SOURCES misc/globals.h
-    SOURCES misc/studentmodel.h misc/studentmodel.cpp
-    SOURCES misc/studentmanager.h misc/studentmanager.cpp
+    SOURCES models/studentmodel.h models/studentmodel.cpp
+    SOURCES managers/studentmanager.h managers/studentmanager.cpp
+    SOURCES models/studentfilterproxymodel.h models/studentfilterproxymodel.cpp
     SOURCES models/coursetypemodel.h models/coursetypemodel.cpp
     SOURCES models/sessionmodel.h models/sessionmodel.cpp
-    SOURCES models/studentsmodel.h models/studentsmodel.cpp
     # Couche d'accès aux données indépendante du SGBD
     SOURCES dal/entities.h dal/repositories.h dal/datastore.h dal/datastore.cpp
     # Implémentation SQLite
@@ -63,7 +62,6 @@ target_include_directories(appGestionAbsences PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/misc
     ${CMAKE_CURRENT_SOURCE_DIR}/models
     ${CMAKE_CURRENT_SOURCE_DIR}/managers
-    ${CMAKE_CURRENT_SOURCE_DIR}/modules
     ${CMAKE_CURRENT_SOURCE_DIR}/planner
     ${CMAKE_CURRENT_SOURCE_DIR}/dal
     ${CMAKE_CURRENT_SOURCE_DIR}/dal/sqlite

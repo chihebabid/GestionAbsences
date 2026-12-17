@@ -70,6 +70,7 @@ void SectionModel::insertSection(const QString &nom) {
     if (nom.trimmed().isEmpty()) return;
 
     if (!dal::dataStore().sections().insert(nom)) {
+        emit errorOccurred("Impossible d'ajouter la section « " + nom + " » (nom déjà utilisé ?) : " + dal::dataStore().lastError());
         return;
     }
 
@@ -85,6 +86,8 @@ void SectionModel::updateSection(int index, const QString &nouveauNom) {
     if (dal::dataStore().sections().rename(s.id, nouveauNom)) {
         s.nom = nouveauNom;
         emit dataChanged(this->index(index), this->index(index), {ValeurRole});
+    } else {
+        emit errorOccurred("Impossible de renommer la section : " + dal::dataStore().lastError());
     }
 }
 
@@ -95,6 +98,9 @@ void SectionModel::deleteSelected() {
         if (m_sections[i].selected) {
             if (dal::dataStore().sections().remove(m_sections[i].id)) {
                 rowsToDelete.prepend(i); // supprimer en ordre inverse
+            } else {
+                emit errorOccurred("La section « " + m_sections[i].nom + " » contient des étudiants : "
+                                   "supprimez-les avant de supprimer la section.");
             }
         }
     }

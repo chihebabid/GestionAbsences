@@ -6,6 +6,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <functional>
 #include <optional>
 
 /*
@@ -24,6 +25,8 @@ public:
     virtual ~IDatabaseConnection() = default;
     // Suffixe ajouté au nom de la base (".db" pour SQLite, vide pour un serveur)
     virtual QString nameSuffix() const = 0;
+    // Nom complet de la base à son emplacement par défaut, à partir de son nom de base
+    virtual QString defaultName(const QString &baseName) = 0;
     virtual bool exists(const QString &name) const = 0;
     virtual bool open(const QString &name) = 0;
     // Crée la base (schéma + données initiales) et l'ouvre
@@ -84,12 +87,14 @@ public:
 class ISessionRepository {
 public:
     virtual ~ISessionRepository() = default;
-    // Séances dont la date est >= from (toutes si from est invalide), triées par date
-    virtual QList<Session> findFrom(const QDate &from) = 0;
+    // Séances répondant au filtre, triées par date
+    virtual QList<Session> find(const SessionFilter &filter) = 0;
     // Renvoie l'identifiant de la séance créée, -1 en cas d'erreur
     virtual int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) = 0;
     // Supprime la séance et les absences associées
     virtual bool remove(int sessionId) = 0;
+    // Reprogramme la séance (date, heure de début, durée)
+    virtual bool reschedule(int sessionId, const QDate &date, const QString &startTime, int duration) = 0;
     // Nombre de séances du module pour les types donnés (jusqu'à until si valide)
     virtual int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}) = 0;
 };
@@ -99,9 +104,19 @@ public:
     virtual ~IAbsenceRepository() = default;
     virtual QList<am::Etudiant> findBySession(int sessionId) = 0;
     virtual bool insert(int sessionId, int studentId, int presenceId, const QDate &date) = 0;
+    // Crée une absence non marquée pour chaque étudiant de la section qui n'en a pas encore
+    // (étudiants inscrits après la planification). Renvoie le nombre créé, -1 en cas d'erreur
+    virtual int insertMissing(int sessionId) = 0;
     virtual bool setPresence(int absenceId, int presenceId) = 0;
-    // Nombre d'absences (ni présent, ni en retard) de l'étudiant dans le module jusqu'à until
-    virtual int countAbsences(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
+    // Affecte presenceId aux absences de la séance dont l'état vaut fromPresenceId.
+    // Renvoie le nombre d'absences modifiées, -1 en cas d'erreur
+    virtual int setPresenceForSession(int sessionId, int presenceId, int fromPresenceId) = 0;
+    // Étudiants de la section du module avec leurs absences (non justifiées / justifiées)
+    // pour les séances des types donnés, jusqu'à until
+    virtual QList<StudentAbsence> summarize(int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
+    // Absences, retards et absences justifiées de l'étudiant (mêmes critères), triés par date
+    virtual QList<AbsenceDetail> findDetails(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
+    virtual bool setNote(int absenceId, const QString &note) = 0;
 };
 
 // Fabrique abstraite : regroupe la connexion et les dépôts d'un SGBD
@@ -116,6 +131,8 @@ public:
     virtual IStudentRepository &students() = 0;
     virtual ISessionRepository &sessions() = 0;
     virtual IAbsenceRepository &absences() = 0;
+    // Exécute work de façon atomique : validé si work renvoie true, annulé sinon
+    virtual bool transaction(const std::function<bool()> &work) = 0;
     // Erreur de la dernière opération, vide si elle a réussi
     virtual QString lastError() const = 0;
 };

@@ -2,20 +2,28 @@
 #define SQLITEREPOSITORIES_H
 #include "repositories.h"
 #include <QSqlQuery>
+#include <functional>
 
 /*
  * Implémentation SQLite des dépôts définis dans dal/repositories.h
  */
 
+// État partagé par les dépôts SQLite d'une même base
+struct SqliteContext {
+    QString lastError;
+    bool inTransaction {false};
+};
+
+// Exécute work dans une transaction ; dans une transaction en cours, c'est elle qui valide
+bool sqliteTransaction(SqliteContext &ctx, const std::function<bool()> &work);
+
 // Base commune : exécution des requêtes et mémorisation de la dernière erreur
 class SqliteRepository {
 public:
-    explicit SqliteRepository(QString &lastError) : m_lastError{lastError} {}
+    explicit SqliteRepository(SqliteContext &ctx) : m_ctx{ctx} {}
 protected:
     bool exec(QSqlQuery &query, const char *context) const;
-    // Exécute les requêtes (paramètre unique : id) dans une transaction
-    bool execInTransaction(const QStringList &statements, int id, const char *context) const;
-    QString &m_lastError;
+    SqliteContext &m_ctx;
 };
 
 class SqliteSectionRepository : public ISectionRepository, protected SqliteRepository {
@@ -65,9 +73,10 @@ public:
 class SqliteSessionRepository : public ISessionRepository, protected SqliteRepository {
 public:
     using SqliteRepository::SqliteRepository;
-    QList<Session> findFrom(const QDate &from) override;
+    QList<Session> find(const SessionFilter &filter) override;
     int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) override;
     bool remove(int sessionId) override;
+    bool reschedule(int sessionId, const QDate &date, const QString &startTime, int duration) override;
     int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}) override;
 };
 
@@ -76,8 +85,12 @@ public:
     using SqliteRepository::SqliteRepository;
     QList<am::Etudiant> findBySession(int sessionId) override;
     bool insert(int sessionId, int studentId, int presenceId, const QDate &date) override;
+    int insertMissing(int sessionId) override;
     bool setPresence(int absenceId, int presenceId) override;
-    int countAbsences(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) override;
+    int setPresenceForSession(int sessionId, int presenceId, int fromPresenceId) override;
+    QList<StudentAbsence> summarize(int moduleId, const QList<int> &typeIds, const QDate &until) override;
+    QList<AbsenceDetail> findDetails(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) override;
+    bool setNote(int absenceId, const QString &note) override;
 };
 
 #endif // SQLITEREPOSITORIES_H

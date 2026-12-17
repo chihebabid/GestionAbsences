@@ -64,10 +64,11 @@ void ModuleModel::loadModulesForSection(const int sectionId,const int semestre) 
     endResetModel();
 }
 
-void ModuleModel::addModuleForSection(const QString &nom,const int sectionId,const int semestre) {
+void ModuleModel::addModuleForSection(const QString &nom,const int sectionId,const int semestre,const int annee) {
     if (nom.trimmed().isEmpty()) return;
     qDebug()<<"Section: "<<sectionId;
-    if (!dal::dataStore().modules().addToSection(nom, sectionId, 2025, semestre)) {
+    if (!dal::dataStore().modules().addToSection(nom, sectionId, annee, semestre)) {
+        emit errorOccurred("Impossible d'ajouter le module « " + nom + " » : " + dal::dataStore().lastError());
         return ;
     }
 
@@ -81,6 +82,8 @@ void ModuleModel::deleteSelected() {
         if (m_modules[i].selected) {
             if (dal::dataStore().modules().remove(m_modules[i].id)) {
                 rowsToDelete.prepend(i); // supprimer en ordre inverse
+            } else {
+                emit errorOccurred("Impossible de supprimer le module « " + m_modules[i].nom + " » : " + dal::dataStore().lastError());
             }
         }
     }
@@ -89,6 +92,15 @@ void ModuleModel::deleteSelected() {
         beginRemoveRows(QModelIndex(), i, i);
         m_modules.removeAt(i);
         endRemoveRows();
+    }
+}
+
+void ModuleModel::clearSelection() {
+    for (int i {}; i < m_modules.size(); ++i) {
+        if (m_modules[i].selected) {
+            m_modules[i].selected = false;
+            emit dataChanged(index(i), index(i), {SelectedRole});
+        }
     }
 }
 
@@ -102,6 +114,13 @@ void ModuleModel::updateModule(int index, const QString &nouveauNom) {
         s.nom = nouveauNom;
         emit dataChanged(this->index(index), this->index(index), {ValeurRole});
     }
+}
+
+int ModuleModel::indexOfId(const int id) const {
+    for (int i {}; i < m_modules.size(); ++i)
+        if (m_modules[i].id == id)
+            return i;
+    return -1;
 }
 
 int ModuleModel::getId(const int index) {

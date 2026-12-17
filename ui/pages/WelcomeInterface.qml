@@ -21,6 +21,24 @@ Rectangle {
         id: sessionPlanner
     }
 
+    // Recherche dans la liste des étudiants de la séance
+    StudentFilterProxyModel {
+        id: absenceProxy
+        sourceModel: absenceModel
+        searchRoles: ["inscri", "nom", "prenom"]
+        filterText: searchAbsences.text
+    }
+
+    // Couleur de chaque état de présence (identifiants de la table presence)
+    readonly property var presenceColors: ({
+        2: "#2e7d32",   // Présent
+        3: "#c62828",   // Absent
+        4: "#ef6c00",   // Retard
+        5: "#1565c0"    // Justifié
+    })
+    readonly property int unmarkedPresenceId: 1
+    readonly property int presentPresenceId: 2
+
     PopupDate {
         id: calendarPopup
     }
@@ -43,6 +61,109 @@ Rectangle {
         listeSeances.currentIndex = -1
     }
 
+    // Sélectionner la séance d'identifiant sessionId (ex. après planification)
+    function selectSession(sessionId) {
+        let index = sessionModel.indexOfId(sessionId)
+        if (index < 0 && !sessionModel.includePast) {
+            // Séance planifiée dans le passé : afficher les séances passées
+            sessionModel.includePast = true
+            index = sessionModel.indexOfId(sessionId)
+        }
+        deselectSession()
+        listeSeances.currentIndex = index
+    }
+
+    // Séance à resélectionner au prochain rechargement des séances (-1 : aucune)
+    property int pendingSessionId: -1
+
+    // N'afficher que les séances du semestre, de la section et du module sélectionnés
+    function updateListeSeances() {
+        if (wSemestreCombo.currentIndex < 0 || wLSections.currentIndex < 0)
+            return
+        let sectionId = wLSections.model.getSectionId(wLSections.currentIndex)
+        let semestre = wSemestreCombo.model[wSemestreCombo.currentIndex]
+        let moduleId = wModules.currentIndex >= 0 ? wModules.model.getId(
+                                                        wModules.currentIndex) : -1
+        sessionModel.setFilter(sectionId, semestre, moduleId)
+        deselectSession()
+        if (pendingSessionId >= 0) {
+            listeSeances.currentIndex = sessionModel.indexOfId(pendingSessionId)
+            pendingSessionId = -1
+        }
+    }
+
+    // Appelé par Main.qml à l'affichage de l'onglet : modules et séances à jour,
+    // en conservant le module et la séance sélectionnés
+    function refresh() {
+        let moduleId = wModules.currentIndex >= 0 ? moduleModel.getId(wModules.currentIndex) : -1
+        pendingSessionId = listeSeances.currentIndex >= 0 ? sessionModel.getId(listeSeances.currentIndex) : -1
+        updateListeModules()
+        let index = moduleModel.indexOfId(moduleId)
+        wModules.currentIndex = index >= 0 ? index : (wModules.count > 0 ? 0 : -1)
+    }
+
+    // Reprogrammer la séance sélectionnée
+    Dialog {
+        id: editSessionDialog
+        title: "Reprogrammer la séance"
+        anchors.centerIn: parent
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+
+        function load() {
+            let info = sessionModel.sessionInfo(listeSeances.currentIndex)
+            editDate.text = info.date
+            let parts = info.start.split(":")
+            editStart.value = parseInt(parts[0]) * 60 + parseInt(parts[1])
+            editDuration.value = info.duration
+        }
+
+        GridLayout {
+            columns: 2
+            columnSpacing: 8
+            rowSpacing: 8
+            MyText { text: "Date :" }
+            MyTextField {
+                id: editDate
+                Layout.preferredWidth: 140
+                placeholderText: "jj/mm/aaaa"
+                validator: RegularExpressionValidator { regularExpression: /\d{2}\/\d{2}\/\d{4}/ }
+            }
+            MyText { text: "Heure début :" }
+            MySpinBox {
+                id: editStart
+                Layout.preferredWidth: 140
+                from: 8 * 60
+                to: 18 * 60
+                stepSize: 15
+                textFromValue: timeSpin.textFromValue
+                valueFromText: timeSpin.valueFromText
+            }
+            MyText { text: "Durée :" }
+            MySpinBox {
+                id: editDuration
+                Layout.preferredWidth: 140
+                from: 15
+                to: 3 * 60
+                stepSize: 15
+                textFromValue: dureeSpin.textFromValue
+                valueFromText: dureeSpin.valueFromText
+            }
+        }
+
+        onAccepted: {
+            let sessionId = sessionModel.getId(listeSeances.currentIndex)
+            let h = Math.floor(editStart.value / 60)
+            let m = editStart.value % 60
+            let start = Qt.formatTime(new Date(0, 0, 0, h, m), "hh:mm")
+            if (sessionModel.rescheduleSession(listeSeances.currentIndex, editDate.text, start, editDuration.value)) {
+                selectSession(sessionId)
+            } else {
+                databaseManager.reportError("Impossible de reprogrammer la séance : vérifiez la date (jj/mm/aaaa).")
+            }
+        }
+    }
+
     // Recharger les modules selon le semestre et la section sélectionnés
     function updateListeModules() {
         if (wSemestreCombo.currentIndex >= 0 && wLSections.currentIndex >= 0) {
@@ -50,6 +171,8 @@ Rectangle {
                     wLSections.currentIndex)
             let semestre = wSemestreCombo.model[wSemestreCombo.currentIndex]
             wModules.model.loadModulesForSection(sectionId, semestre)
+            // Le module courant peut avoir changé sans signal (même indice)
+            Qt.callLater(welcomeInterface.updateListeSeances)
         }
     }
 
@@ -129,6 +252,7 @@ Rectangle {
                         model: moduleModel
                         onCurrentIndexChanged: {
                             btnPlanifier.enabled = currentIndex !== -1
+                            Qt.callLater(welcomeInterface.updateListeSeances)
                         }
                     }
 
@@ -249,6 +373,27 @@ Rectangle {
                         }
                     }
 
+                    // Répéter la séance chaque semaine
+                    CheckBox {
+                        id: chkRepeat
+                        text: "Répéter chaque semaine"
+                    }
+
+                    MySpinBox {
+                        id: repeatWeeks
+                        Layout.preferredWidth: 110
+                        enabled: chkRepeat.checked
+                        from: 2
+                        to: 20
+                        value: 14
+                        textFromValue: function (value, locale) {
+                            return value + " sem."
+                        }
+                        valueFromText: function (text, locale) {
+                            return parseInt(text)
+                        }
+                    }
+
                     // Pousse le bouton vers la droite
                     Item {
                         Layout.fillWidth: true
@@ -273,12 +418,18 @@ Rectangle {
                                                                         m), "hh:mm")
 
                                 let duree = dureeSpin.value
-                                sessionPlanner.addSession(idModule,
-                                                          idCourseType, date,
-                                                          heureDebut, duree)
+                                let weeks = chkRepeat.checked ? repeatWeeks.value : 1
+                                let sessionId = sessionPlanner.addSession(idModule,
+                                                                          idCourseType, date,
+                                                                          heureDebut, duree, weeks)
                                 listeSeances.model.loadSessions()
-                                deselectSession()
-                                console.log("Planification réussie...")
+                                if (sessionId >= 0) {
+                                    selectSession(sessionId)
+                                    console.log("Planification réussie...")
+                                } else {
+                                    deselectSession()
+                                    databaseManager.reportError("La séance n'a pas pu être planifiée.")
+                                }
                             }
                         }
                     }
@@ -310,7 +461,7 @@ Rectangle {
 
                     CheckBox {
                         id: chkPastSessions
-                        text: "Séances passées"
+                        text: "Voir les séances passées"
                         checked: sessionModel.includePast
                         onToggled: {
                             sessionModel.includePast = checked
@@ -339,6 +490,19 @@ Rectangle {
                     }
 
                     MyButton {
+                        id: btnEditer
+                        text: "Éditer"
+                        enabled: listeSeances.currentIndex !== -1
+                        Layout.preferredHeight: listeSeances.height
+                        topInset: 0
+                        bottomInset: 0
+                        onClicked: {
+                            editSessionDialog.load()
+                            editSessionDialog.open()
+                        }
+                    }
+
+                    MyButton {
                         id: btnSupprimer
                         text: "Supprimer"
                         enabled: false
@@ -363,6 +527,29 @@ Rectangle {
                     }
                 }
 
+                // Recherche et marquage groupé
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    MyTextField {
+                        id: searchAbsences
+                        Layout.fillWidth: true
+                        placeholderText: "Rechercher (nom, prénom, n° d'inscription)"
+                    }
+
+                    MyButton {
+                        id: btnTousPresents
+                        text: "Tous présents"
+                        enabled: listeSeances.currentIndex !== -1
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Marquer présents les étudiants non encore marqués"
+                        onClicked: {
+                            absenceModel.markUnmarked(welcomeInterface.presentPresenceId)
+                        }
+                    }
+                }
+
                 // Tableau des absences (en-tête + lignes)
                 ColumnLayout {
                     id: myColumnAbsences
@@ -373,7 +560,7 @@ Rectangle {
                     readonly property int columnSpacing: 2
                     property var columnWidths: {
                         let w = myColumnAbsences.width - 3 * columnSpacing
-                        return [w * .2, w * .3, w * .3, w * .2]
+                        return [w * .15, w * .2, w * .2, w * .45]
                     }
 
                     Row {
@@ -408,15 +595,18 @@ Rectangle {
                         rightMargin: 0
                         columnSpacing: myColumnAbsences.columnSpacing
                         rowSpacing: 1
-                        model: absenceModel
+                        model: absenceProxy
 
                         delegate: Rectangle {
-                            implicitHeight: 30
+                            id: absenceCell
+                            implicitHeight: 34
                             implicitWidth: -1
                             border.color: "#d0d0d0"
                             border.width: 1
                             required property int row
                             property int presenceId: model.presence
+                            // Étudiants restant à marquer
+                            color: presenceId === welcomeInterface.unmarkedPresenceId ? "#fff8e1" : "white"
                             Item {
                                 anchors.fill: parent
                                 Loader {
@@ -444,22 +634,45 @@ Rectangle {
                                     }
                                 }
 
+                                // Pastilles de présence : un clic marque, un second clic efface
                                 Component {
                                     id: componentPresence
-                                    MyComboBox {
-                                        id: presenceCombo
+                                    Row {
+                                        id: pills
                                         anchors.fill: parent
-                                        textRole: "label"
-                                        model: presenceModel
-
-                                        // index de l'élément actuel dans presenceModel (à partir de model.presenceId)
-                                        currentIndex: {
-                                            return presenceModel ? presenceModel.getIndexById(presenceId) : -1;
-                                        }
-                                        onCurrentIndexChanged: {
-                                            if (presenceModel) {
-                                                const newId = presenceModel.getId(currentIndex)
-                                                absenceModel.setPresence(row, newId)
+                                        anchors.margins: 3
+                                        spacing: 3
+                                        Repeater {
+                                            id: pillRepeater
+                                            model: presenceModel
+                                            delegate: Rectangle {
+                                                // L'état "non marqué" n'a pas de pastille
+                                                visible: model.id !== welcomeInterface.unmarkedPresenceId
+                                                readonly property bool active: absenceCell.presenceId === model.id
+                                                readonly property color pillColor: welcomeInterface.presenceColors[model.id] || "#757575"
+                                                // Nombre de pastilles affichées (sans l'état "non marqué")
+                                                readonly property int pillCount: Math.max(1, pillRepeater.count - 1)
+                                                width: (pills.width - pills.spacing * (pillCount - 1)) / pillCount
+                                                height: pills.height
+                                                radius: height / 2
+                                                color: active ? pillColor : "white"
+                                                border.color: pillColor
+                                                border.width: 1
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: model.label
+                                                    font.pixelSize: 12
+                                                    font.bold: parent.active
+                                                    color: parent.active ? "white" : parent.pillColor
+                                                }
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        let newId = parent.active ? welcomeInterface.unmarkedPresenceId : model.id
+                                                        absenceModel.setPresence(absenceProxy.sourceRow(absenceCell.row), newId)
+                                                    }
+                                                }
                                             }
                                         }
                                     }

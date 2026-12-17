@@ -33,6 +33,8 @@ public:
     Q_INVOKABLE int getSectionId(int indexModel) const;
 public slots:
     void loadSections();
+signals:
+    void errorOccurred(const QString &message);
 private:
     QList<Section> m_sections;
 };

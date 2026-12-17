@@ -23,37 +23,35 @@ namespace {
 
 bool SqliteRepository::exec(QSqlQuery &query, const char *context) const {
     if (!query.exec()) {
-        m_lastError = query.lastError().text();
+        m_ctx.lastError = query.lastError().text();
         qWarning() << context << query.lastError();
         return false;
     }
-    m_lastError.clear();
+    m_ctx.lastError.clear();
     return true;
 }
 
-bool SqliteRepository::execInTransaction(const QStringList &statements, int id, const char *context) const {
+bool sqliteTransaction(SqliteContext &ctx, const std::function<bool()> &work) {
+    // Transaction imbriquée : la transaction englobante valide ou annule l'ensemble
+    if (ctx.inTransaction)
+        return work();
     QSqlDatabase db {QSqlDatabase::database()};
     if (!db.transaction()) {
-        m_lastError = db.lastError().text();
-        qWarning() << context << db.lastError();
+        ctx.lastError = db.lastError().text();
+        qWarning() << "Erreur début de transaction:" << db.lastError();
         return false;
     }
-    for (const QString &stmt : statements) {
-        QSqlQuery query;
-        query.prepare(stmt);
-        query.addBindValue(id);
-        if (!exec(query, context)) {
-            db.rollback();
-            return false;
-        }
+    ctx.inTransaction = true;
+    const bool ok {work()};
+    ctx.inTransaction = false;
+    if (ok && db.commit())
+        return true;
+    if (ok) {
+        ctx.lastError = db.lastError().text();
+        qWarning() << "Erreur validation de la transaction:" << db.lastError();
     }
-    if (!db.commit()) {
-        m_lastError = db.lastError().text();
-        qWarning() << context << db.lastError();
-        db.rollback();
-        return false;
-    }
-    return true;
+    db.rollback();
+    return false;
 }
 
 // ---------------------------------------------------------------- Section
@@ -114,21 +112,21 @@ QList<Module> SqliteModuleRepository::findBySection(int sectionId, int semestre)
 }
 
 bool SqliteModuleRepository::addToSection(const QString &nom, int sectionId, int anneeId, int semestre) {
-    int moduleId {-1};
+    // Un module propre à chaque section : deux sections peuvent avoir un module de même nom
+    // sans partager ses séances (ni les supprimer ensemble)
     QSqlQuery query;
-    query.prepare("SELECT id FROM module WHERE nom = ?");
+    query.prepare("INSERT INTO module (nom) VALUES (?)");
     query.addBindValue(nom);
+    if (!exec(query, "Erreur insertion module :"))
+        return false;
+    const int moduleId {query.lastInsertId().toInt()};
 
-    if (exec(query, "Erreur recherche module :") && query.next()) {
-        moduleId = query.value(0).toInt();
-    } else {
-        // Insérer le module
-        query.prepare("INSERT INTO module (nom) VALUES (?)");
-        query.addBindValue(nom);
-        if (!exec(query, "Erreur insertion module :"))
-            return false;
-        moduleId = query.lastInsertId().toInt();
-    }
+    // L'année référencée doit exister (clé étrangère)
+    query.prepare("INSERT OR IGNORE INTO annee_universitaire (id, annee) VALUES (?, ?)");
+    query.addBindValue(anneeId);
+    query.addBindValue(QString::number(anneeId));
+    if (!exec(query, "Erreur insertion annee_universitaire :"))
+        return false;
 
     query.prepare(R"(
         INSERT INTO section_module (section_id, module_id, annee_id, semestre)
@@ -142,11 +140,8 @@ bool SqliteModuleRepository::addToSection(const QString &nom, int sectionId, int
 }
 
 bool SqliteModuleRepository::remove(int moduleId) {
+    // Associations, séances et absences supprimées par ON DELETE CASCADE
     QSqlQuery query;
-    query.prepare("DELETE FROM section_module WHERE module_id = ?");
-    query.addBindValue(moduleId);
-    exec(query, "Erreur delete in section_module:");
-
     query.prepare("DELETE FROM module WHERE id = ?");
     query.addBindValue(moduleId);
     return exec(query, "Erreur delete:");
@@ -260,7 +255,8 @@ QList<StudentRecord> SqliteStudentRepository::findBySection(int sectionId) {
     query.prepare(R"(
         SELECT id,inscri,nom, prenom,mail
         FROM etudiant
-        WHERE section_id = ? )");
+        WHERE section_id = ?
+        ORDER BY nom COLLATE NOCASE, prenom COLLATE NOCASE )");
     query.addBindValue(sectionId);
     if (!exec(query, "Erreur requête étudiants:"))
         return students;
@@ -283,6 +279,7 @@ QList<StudentRecord> SqliteStudentRepository::findByModule(int moduleId) {
         SELECT e.id,e.inscri, e.nom, e.prenom, e.mail
         FROM etudiant e
         JOIN section_module sm ON sm.section_id = e.section_id where sm.module_id=?
+        ORDER BY e.nom COLLATE NOCASE, e.prenom COLLATE NOCASE
     )");
     query.addBindValue(moduleId);
     if (!exec(query, "Erreur chargement etudiants :"))
@@ -326,16 +323,35 @@ bool SqliteStudentRepository::update(int studentId, StudentField field, const QS
 }
 
 bool SqliteStudentRepository::remove(int studentId) {
-    return execInTransaction({
-        "DELETE FROM absence WHERE etudiant_id = ?",
-        "DELETE FROM etudiant WHERE id = ?"
-    }, studentId, "Erreur suppression étudiant:");
+    // Absences supprimées par ON DELETE CASCADE
+    QSqlQuery query;
+    query.prepare("DELETE FROM etudiant WHERE id = ?");
+    query.addBindValue(studentId);
+    return exec(query, "Erreur suppression étudiant:");
 }
 
 // ---------------------------------------------------------------- Séance
 
-QList<Session> SqliteSessionRepository::findFrom(const QDate &from) {
+QList<Session> SqliteSessionRepository::find(const SessionFilter &filter) {
     QList<Session> sessions;
+    QStringList conditions {"1"};
+    QVariantList values;
+    if (filter.from.isValid()) {
+        conditions << "seance.date >= ?";
+        values << filter.from.toString(c_dateFormat);
+    }
+    if (filter.sectionId >= 0) {
+        conditions << "section_module.section_id = ?";
+        values << filter.sectionId;
+    }
+    if (filter.semestre >= 0) {
+        conditions << "section_module.semestre = ?";
+        values << filter.semestre;
+    }
+    if (filter.moduleId >= 0) {
+        conditions << "seance.module_id = ?";
+        values << filter.moduleId;
+    }
     QSqlQuery query;
     query.prepare(QString(R"(
     SELECT
@@ -351,11 +367,11 @@ QList<Session> SqliteSessionRepository::findFrom(const QDate &from) {
     JOIN module ON seance.module_id = module.id
     JOIN section_module ON section_module.module_id = module.id
     JOIN section ON section.id = section_module.section_id
-    %1
-    ORDER BY seance.date ASC
-    )").arg(from.isValid() ? "WHERE seance.date >= ?" : ""));
-    if (from.isValid())
-        query.addBindValue(from.toString(c_dateFormat));
+    WHERE %1
+    ORDER BY seance.date ASC, seance.heure_debut ASC
+    )").arg(conditions.join(" AND ")));
+    for (const QVariant &value : values)
+        query.addBindValue(value);
     if (!exec(query, "Erreur requête séances :"))
         return sessions;
     while (query.next()) {
@@ -388,11 +404,30 @@ int SqliteSessionRepository::insert(int moduleId, int typeId, const QDate &date,
     return query.lastInsertId().toInt();
 }
 
+bool SqliteSessionRepository::reschedule(int sessionId, const QDate &date, const QString &startTime, int duration) {
+    // La date est aussi recopiée dans les absences de la séance
+    return sqliteTransaction(m_ctx, [&]() {
+        QSqlQuery query;
+        query.prepare("UPDATE seance SET date = ?, heure_debut = ?, duree = ? WHERE id = ?");
+        query.addBindValue(date.toString(c_dateFormat));
+        query.addBindValue(startTime);
+        query.addBindValue(duration);
+        query.addBindValue(sessionId);
+        if (!exec(query, "Erreur reprogrammation de la séance:"))
+            return false;
+        query.prepare("UPDATE absence SET date = ? WHERE seance_id = ?");
+        query.addBindValue(date.toString(c_dateFormat));
+        query.addBindValue(sessionId);
+        return exec(query, "Erreur reprogrammation des absences:");
+    });
+}
+
 bool SqliteSessionRepository::remove(int sessionId) {
-    return execInTransaction({
-        "DELETE FROM absence WHERE seance_id = ?",
-        "DELETE FROM seance WHERE id = ?"
-    }, sessionId, "Erreur suppression séance:");
+    // Absences supprimées par ON DELETE CASCADE
+    QSqlQuery query;
+    query.prepare("DELETE FROM seance WHERE id = ?");
+    query.addBindValue(sessionId);
+    return exec(query, "Erreur suppression séance:");
 }
 
 int SqliteSessionRepository::count(int moduleId, const QList<int> &typeIds, const QDate &until) {
@@ -423,7 +458,8 @@ QList<am::Etudiant> SqliteAbsenceRepository::findBySession(int sessionId) {
 SELECT absence.id,absence.presence_id,etudiant.inscri, etudiant.nom, etudiant.prenom
 FROM absence
 JOIN etudiant ON absence.etudiant_id = etudiant.id
-WHERE absence.seance_id = ? )");
+WHERE absence.seance_id = ?
+ORDER BY etudiant.nom COLLATE NOCASE, etudiant.prenom COLLATE NOCASE )");
     query.addBindValue(sessionId);
     if (!exec(query, "Erreur requête absences:"))
         return students;
@@ -452,6 +488,24 @@ bool SqliteAbsenceRepository::insert(int sessionId, int studentId, int presenceI
     return exec(query, "Erreur lors de l'ajout d'une absence:");
 }
 
+int SqliteAbsenceRepository::insertMissing(int sessionId) {
+    QSqlQuery query;
+    query.prepare(R"(
+        INSERT INTO absence (seance_id, etudiant_id, presence_id, date)
+        SELECT DISTINCT s.id, e.id, ?, s.date
+        FROM seance s
+        JOIN section_module sm ON sm.module_id = s.module_id
+        JOIN etudiant e ON e.section_id = sm.section_id
+        WHERE s.id = ?
+          AND NOT EXISTS (SELECT 1 FROM absence a WHERE a.seance_id = s.id AND a.etudiant_id = e.id)
+    )");
+    query.addBindValue(PresenceId::Unmarked);
+    query.addBindValue(sessionId);
+    if (!exec(query, "Erreur création des absences manquantes:"))
+        return -1;
+    return query.numRowsAffected();
+}
+
 bool SqliteAbsenceRepository::setPresence(int absenceId, int presenceId) {
     QSqlQuery query;
     query.prepare("UPDATE absence SET presence_id = ? WHERE id = ?");
@@ -460,21 +514,95 @@ bool SqliteAbsenceRepository::setPresence(int absenceId, int presenceId) {
     return exec(query, "Erreur UPDATE absence:");
 }
 
-int SqliteAbsenceRepository::countAbsences(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) {
-    if (typeIds.isEmpty())
-        return 0;
+int SqliteAbsenceRepository::setPresenceForSession(int sessionId, int presenceId, int fromPresenceId) {
     QSqlQuery query;
-    query.prepare(R"(
-                select count(*) from absence ab
-                join seance s on ab.seance_id=s.id
-                join presence on ab.presence_id=presence.id
-                where ab.etudiant_id=? and s.module_id=? and (presence.nom!='Présent' and presence.nom!='Retard') and date(s.date)<=?
-                    )" + typeFilter("s.type_id", typeIds));
-    query.addBindValue(studentId);
+    query.prepare("UPDATE absence SET presence_id = ? WHERE seance_id = ? AND presence_id = ?");
+    query.addBindValue(presenceId);
+    query.addBindValue(sessionId);
+    query.addBindValue(fromPresenceId);
+    if (!exec(query, "Erreur UPDATE absences de la séance:"))
+        return -1;
+    return query.numRowsAffected();
+}
+
+QList<StudentAbsence> SqliteAbsenceRepository::summarize(int moduleId, const QList<int> &typeIds, const QDate &until) {
+    QList<StudentAbsence> students;
+    // Sans type de séance, aucune séance n'est retenue
+    const QString types {typeIds.isEmpty() ? " AND 0" : typeFilter("s.type_id", typeIds)};
+    QSqlQuery query;
+    query.prepare(QString(R"(
+        SELECT e.id, e.inscri, e.nom, e.prenom, e.mail,
+               COUNT(CASE WHEN x.presence_id = ? THEN 1 END),
+               COUNT(CASE WHEN x.presence_id = ? THEN 1 END)
+        FROM etudiant e
+        LEFT JOIN (
+            SELECT a.etudiant_id, a.presence_id
+            FROM absence a
+            JOIN seance s ON s.id = a.seance_id
+            WHERE s.module_id = ? AND s.date <= ? %1
+        ) x ON x.etudiant_id = e.id
+        WHERE e.section_id IN (SELECT section_id FROM section_module WHERE module_id = ?)
+        GROUP BY e.id
+        ORDER BY e.nom COLLATE NOCASE, e.prenom COLLATE NOCASE
+    )").arg(types));
+    query.addBindValue(PresenceId::Absent);
+    query.addBindValue(PresenceId::Excused);
     query.addBindValue(moduleId);
     query.addBindValue(until.toString(c_dateFormat));
     bindTypeIds(query, typeIds);
-    if (exec(query, "Erreur chargement nbr présences :") && query.next())
-        return query.value(0).toInt();
-    return 0;
+    query.addBindValue(moduleId);
+    if (!exec(query, "Erreur synthèse des absences :"))
+        return students;
+    while (query.next()) {
+        StudentAbsence e;
+        e.id = query.value(0).toInt();
+        e.inscri = query.value(1).toString();
+        e.lastName = query.value(2).toString();
+        e.firstName = query.value(3).toString();
+        e.mail = query.value(4).toString();
+        e.nbAbsences = query.value(5).toInt();
+        e.nbJustified = query.value(6).toInt();
+        students.append(e);
+    }
+    return students;
+}
+
+QList<AbsenceDetail> SqliteAbsenceRepository::findDetails(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) {
+    QList<AbsenceDetail> details;
+    if (typeIds.isEmpty())
+        return details;
+    QSqlQuery query;
+    query.prepare(R"(
+        SELECT a.id, s.date, s.heure_debut, s.duree, t.libelle, a.presence_id, p.nom, COALESCE(a.note, '')
+        FROM absence a
+        JOIN seance s ON s.id = a.seance_id
+        JOIN type_cours t ON t.id = s.type_id
+        JOIN presence p ON p.id = a.presence_id
+        WHERE a.etudiant_id = ? AND s.module_id = ? AND s.date <= ?
+          AND a.presence_id IN (?, ?, ?)
+    )" + typeFilter("s.type_id", typeIds) + " ORDER BY s.date, s.heure_debut");
+    query.addBindValue(studentId);
+    query.addBindValue(moduleId);
+    query.addBindValue(until.toString(c_dateFormat));
+    query.addBindValue(PresenceId::Absent);
+    query.addBindValue(PresenceId::Late);
+    query.addBindValue(PresenceId::Excused);
+    bindTypeIds(query, typeIds);
+    if (!exec(query, "Erreur détail des absences :"))
+        return details;
+    while (query.next()) {
+        details.append(AbsenceDetail{query.value(0).toInt(), query.value(1).toString(),
+                                     query.value(2).toString(), query.value(3).toInt(),
+                                     query.value(4).toString(), query.value(5).toInt(),
+                                     query.value(6).toString(), query.value(7).toString()});
+    }
+    return details;
+}
+
+bool SqliteAbsenceRepository::setNote(int absenceId, const QString &note) {
+    QSqlQuery query;
+    query.prepare("UPDATE absence SET note = ? WHERE id = ?");
+    query.addBindValue(note.trimmed().isEmpty() ? QVariant{} : QVariant{note.trimmed()});
+    query.addBindValue(absenceId);
+    return exec(query, "Erreur enregistrement de la note:");
 }

@@ -35,7 +35,8 @@ QHash<int, QByteArray> SessionModel::roleNames() const {
 void SessionModel::loadSessions() {
     beginResetModel();
     // Date invalide : toutes les séances, y compris les séances passées
-    m_data = dal::dataStore().sessions().findFrom(m_include_past ? QDate{} : QDate::currentDate());
+    m_filter.from = m_include_past ? QDate{} : QDate::currentDate();
+    m_data = dal::dataStore().sessions().find(m_filter);
     for (Session &s : m_data) {
         QDate _date {QDate::fromString(s.date, "yyyy-MM-dd")};
         s.date= _date.toString("dd/MM/yyyy");
@@ -66,6 +67,41 @@ bool SessionModel::removeSession(const int index) {
     if (index < 0 || index >= m_data.size())
         return false;
     if (!dal::dataStore().sessions().remove(m_data[index].id))
+        return false;
+    m_current_index = -1;
+    loadSessions();
+    return true;
+}
+
+void SessionModel::setFilter(const int sectionId, const int semestre, const int moduleId) {
+    m_filter.sectionId = sectionId;
+    m_filter.semestre = semestre;
+    m_filter.moduleId = moduleId;
+    m_current_index = -1;
+    loadSessions();
+}
+
+int SessionModel::indexOfId(const int id) const {
+    for (int i {}; i < m_data.size(); ++i)
+        if (m_data[i].id == id)
+            return i;
+    return -1;
+}
+
+QVariantMap SessionModel::sessionInfo(const int index) const {
+    if (index < 0 || index >= m_data.size())
+        return {};
+    const Session &s {m_data[index]};
+    return {{"date", s.date}, {"start", s.start}, {"duration", s.duration.toInt()}};
+}
+
+bool SessionModel::rescheduleSession(const int index, const QString &date, const QString &startTime, const int duration) {
+    if (index < 0 || index >= m_data.size())
+        return false;
+    const QDate _date {QDate::fromString(date, "dd/MM/yyyy")};
+    if (!_date.isValid())
+        return false;
+    if (!dal::dataStore().sessions().reschedule(m_data[index].id, _date, startTime, duration))
         return false;
     m_current_index = -1;
     loadSessions();

@@ -27,6 +27,57 @@ Rectangle {
         }
     }
 
+    // Recherche dans la liste des étudiants
+    StudentFilterProxyModel {
+        id: studentProxy
+        sourceModel: studentManager.mModel
+        searchRoles: ["inscri", "nom", "prenom"]
+        filterText: searchEtudiants.text
+        // Les étudiants masqués ne doivent pas rester sélectionnés (Supprimer)
+        onFilterTextChanged: studentManager.mModel.clearSelection()
+    }
+
+    // Appelé par Main.qml à l'affichage de l'onglet
+    function refresh() {
+        if (sectionCombo.currentIndex >= 0)
+            studentManager.fetchForSection(sectionModel.getSectionId(sectionCombo.currentIndex))
+    }
+
+    // Ajout d'un étudiant sans passer par un fichier CSV
+    Dialog {
+        id: addStudentDialog
+        title: "Ajouter un étudiant"
+        anchors.centerIn: parent
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+
+        function clearFields() {
+            fInscri.text = ""
+            fNom.text = ""
+            fPrenom.text = ""
+            fMail.text = ""
+        }
+
+        GridLayout {
+            columns: 2
+            columnSpacing: 8
+            rowSpacing: 8
+            MyText { text: "N˚ inscription* :" }
+            MyTextField { id: fInscri; Layout.preferredWidth: 250 }
+            MyText { text: "Nom* :" }
+            MyTextField { id: fNom; Layout.preferredWidth: 250 }
+            MyText { text: "Prénom :" }
+            MyTextField { id: fPrenom; Layout.preferredWidth: 250 }
+            MyText { text: "E-mail :" }
+            MyTextField { id: fMail; Layout.preferredWidth: 250 }
+        }
+
+        onAccepted: {
+            let sectionId = sectionModel.getSectionId(sectionCombo.currentIndex)
+            studentManager.addStudent(sectionId, fInscri.text, fNom.text, fPrenom.text, fMail.text)
+        }
+    }
+
     MessageDialog {
         id: confirmDeleteStudents
         title: "Supprimer les étudiants"
@@ -83,9 +134,20 @@ Rectangle {
                         }
                     }
 
-                    // Pousse les boutons vers la droite
-                    Item {
+                    MyTextField {
+                        id: searchEtudiants
                         Layout.fillWidth: true
+                        placeholderText: "Rechercher (nom, prénom, n° d'inscription)"
+                    }
+
+                    MyButton {
+                        id: bAjouter
+                        text: "Ajouter"
+                        enabled: sectionCombo.currentIndex >= 0
+                        onClicked: {
+                            addStudentDialog.clearFields()
+                            addStudentDialog.open()
+                        }
                     }
 
                     MyButton {
@@ -156,17 +218,34 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         property bool toRevert: false
-                        model: studentManager.mModel
+                        model: studentProxy
                         leftMargin: 0
                         rightMargin: 0
                         columnSpacing: myColumnEtudiants.columnSpacing
-                        interactive: false
+                        // Molette et pavé tactile actifs ; le glisser à la souris reste réservé aux clics
+                        interactive: true
+                        acceptedButtons: Qt.NoButton
                         delegate: Rectangle {
                             implicitHeight: 40
                             border.color: "#d0d0d0"
                             border.width: 1
                             color: model.selected ? "#87CEFA" : Qt.color("white")
                             required property int row
+                            // Valeur enregistrée de la cellule
+                            readonly property string modelValue: {
+                                switch (column) {
+                                    case 0:
+                                        return model.inscri;
+                                    case 1:
+                                        return model.nom;
+                                    case 2:
+                                        return model.prenom;
+                                    case 3:
+                                        return model.mail;
+                                    default:
+                                        return "";
+                                }
+                            }
                             TextField {
                                 id: sectionField
                                 background: null
@@ -174,33 +253,34 @@ Rectangle {
                                 anchors.margins: 0
                                 color: "black"
                                 z: mouseSection.enabled ? 0 : 1  // Show when editing
-                                text: {
-                                    switch (column) {
-                                        case 0:
-                                            return model.inscri;
-                                        case 1:
-                                            return model.nom;
-                                        case 2:
-                                            return model.prenom;
-                                        case 3:
-                                            return model.mail;
-                                        default:
-                                            return "";
-                                    }
+                                text: modelValue
+                                property bool cancelled: false
+
+                                // La saisie rompt la liaison : la rétablir sur la valeur du modèle
+                                function restoreBinding() {
+                                    text = Qt.binding(() => modelValue);
                                 }
                                 selectByMouse: true
                                 focus: false
                                 enabled: !mouseSection.enabled  // Disable when mouse is active
 
                                 onEditingFinished: {
-                                    let id_student = studentManager.mModel.getStudentId(row);
-                                    studentManager.updateStudent(id_student, column, text);
+                                    // Échap : abandon ; valeur inchangée : rien à enregistrer
+                                    if (!cancelled && text !== modelValue) {
+                                        let id_student = studentManager.mModel.getStudentId(studentProxy.sourceRow(row));
+                                        studentManager.updateStudent(id_student, column, text);
+                                    }
+                                    cancelled = false;
+                                    // Valeur enregistrée, ou ancienne valeur si la modification a échoué
+                                    restoreBinding();
                                     sectionField.deselect();
                                     sectionField.focus = false;
                                     mouseSection.enabled = true;
                                 }
 
                                 Keys.onEscapePressed: {
+                                    cancelled = true;
+                                    restoreBinding();
                                     focus = false;
                                     mouseSection.enabled = true;
                                 }

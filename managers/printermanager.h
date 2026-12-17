@@ -16,10 +16,12 @@ public:
     Q_INVOKABLE void startPrinting(const QString &);
     void imprimerAbsenceSeance();
     void imprimerSynthese();
+    void exporterSyntheseCsv();
     void setModel(QObject *);
 signals:
     void s_printAbsence();
     void s_printSynthese();
+    void s_exportCsv();
 private:
     template<typename... Args>
     void drawFormattedText(int x, int y, const QString& format, const Args&... args);

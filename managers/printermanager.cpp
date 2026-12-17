@@ -4,7 +4,18 @@
 #include <QPrintDialog>
 #include <QFileDialog>
 #include <QPainter>
+#include <QSaveFile>
+#include <QTextStream>
 #include <QRegularExpression>
+#include <algorithm>
+#include <cmath>
+
+namespace {
+    // Au moins une page, même pour une liste vide
+    int pageCount(const qsizetype rows, const int linesPerPage) {
+        return std::max(1, static_cast<int>(std::ceil(static_cast<double>(rows) / linesPerPage)));
+    }
+}
 
 PrinterManager::PrinterManager() {}
 
@@ -55,8 +66,8 @@ void PrinterManager::imprimerAbsenceSeance() {
     const int headerHeight = titleHeight + (4 * lineHeight); // Titre + 4 lignes d'info
     const int footerHeight = lineHeight;
     const int usableHeight = pageHeight - headerHeight - footerHeight;
-    const int linesPerPage = (usableHeight / lineHeight) - 4;
-    const int totalPages = std::ceil(static_cast<double>(liste.size()) / linesPerPage);
+    const int linesPerPage = std::max(1, (usableHeight / lineHeight) - 4);
+    const int totalPages = pageCount(liste.size(), linesPerPage);
 
 
     if (!m_painter.begin(&m_printer)) {
@@ -113,6 +124,11 @@ void PrinterManager::imprimerAbsenceSeance() {
     };
 
     printHeader();
+
+    if (liste.isEmpty()) {
+        m_painter.setFont(normalFont);
+        m_painter.drawText(marginLeft, y + normalMetrics.ascent(), "Aucun étudiant pour cette séance.");
+    }
 
     for (int i = 0; i < liste.size(); ++i) {
         if (i > 0 && i % linesPerPage == 0) {
@@ -191,6 +207,8 @@ void PrinterManager::startPrinting(const QString &s) {
         emit s_printAbsence();
     else if (s=="synthese")
         emit s_printSynthese();
+    else if (s=="csv")
+        emit s_exportCsv();
 }
 
 void PrinterManager::imprimerSynthese() {
@@ -231,8 +249,9 @@ void PrinterManager::imprimerSynthese() {
     const int headerHeight = titleHeight + (4 * lineHeight); // Titre + 4 lignes d'info
     const int footerHeight = lineHeight;
     const int usableHeight = pageHeight - headerHeight - footerHeight;
-    const int linesPerPage = (usableHeight / lineHeight) - 4;
-    const int totalPages = std::ceil(static_cast<double>(liste.size()) / linesPerPage);
+    // Une ligne de plus réservée pour la légende "J"
+    const int linesPerPage = std::max(1, (usableHeight / lineHeight) - 5);
+    const int totalPages = pageCount(liste.size(), linesPerPage);
 
 
     if (!m_painter.begin(&m_printer)) {
@@ -280,7 +299,11 @@ void PrinterManager::imprimerSynthese() {
                                                                                                                         "",
                                                                                                                         QString::number
                                                                                                                         (model->nbTotalSessions()), " séance(s) planifiée(s)");
-        y += 2 *lineHeight;
+        y += lineHeight;
+        m_painter.setFont(normalFont);
+        m_painter.drawText(marginLeft + 70, y + normalMetrics.ascent(),
+                           "J : absences justifiées, non comptées dans le pourcentage");
+        y += lineHeight;
 
 
         m_painter.setFont(boldFont);
@@ -300,6 +323,11 @@ void PrinterManager::imprimerSynthese() {
 
     printHeader();
 
+    if (liste.isEmpty()) {
+        m_painter.setFont(normalFont);
+        m_painter.drawText(marginLeft, y + normalMetrics.ascent(), "Aucun étudiant pour ce module.");
+    }
+
     for (int i {}; i < liste.size(); ++i) {
         if (i > 0 && i % linesPerPage == 0) {
             // Pied de page
@@ -315,7 +343,10 @@ void PrinterManager::imprimerSynthese() {
         }
 
         const auto& e = liste[i];
-        QStringList values = {e.inscri, e.lastName, e.firstName, QString::number(e.nbAbsences),QString::number(e.nbAbsences*100.0f/model->nbSessions(),'f',2)+" \%"};
+        QString absences {QString::number(e.nbAbsences)};
+        if (e.nbJustified)
+            absences += QString(" (+%1 J)").arg(e.nbJustified);
+        QStringList values = {e.inscri, e.lastName, e.firstName, absences,QString::number(model->absencePercentage(e.nbAbsences),'f',2)+" %"};
         int x = marginLeft;
         for (int j = 0; j < values.size(); ++j) {
             QRect cellRect(x, y, colWidths[j], lineHeight);
@@ -339,6 +370,49 @@ void PrinterManager::imprimerSynthese() {
 
 
     m_painter.end();
+}
+
+void PrinterManager::exporterSyntheseCsv() {
+    SummaryTableModel * model = qobject_cast<SummaryTableModel*>(m_model);
+    if (!model) {
+        qDebug() << "Erreur de conversion dynamique...";
+        return;
+    }
+    QString filePath = QFileDialog::getSaveFileName(nullptr, "Exporter en CSV", "Synthese.csv", "Fichiers CSV (*.csv)");
+    if (filePath.isEmpty())
+        return;
+    if (!filePath.endsWith(".csv", Qt::CaseInsensitive))
+        filePath += ".csv";
+
+    // Valeur protégée pour le CSV (séparateur, guillemets)
+    auto champ = [](QString v) {
+        if (v.contains(';') || v.contains('"') || v.contains('\n'))
+            v = '"' + v.replace("\"", "\"\"") + '"';
+        return v;
+    };
+
+    QSaveFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qWarning() << "Impossible d'écrire le fichier :" << filePath;
+        return;
+    }
+    QTextStream out(&file);
+    // Point-virgule et BOM UTF-8 : ouverture directe dans Excel en français
+    out.setGenerateByteOrderMark(true);
+    const am::Info_t info {model->getCurrentInfo()};
+    out << "Section;" << champ(info.section) << "\n"
+        << "Module;" << champ(info.module) << " (" << model->getCourseTypeList() << ")\n"
+        << "Séances effectuées;" << model->nbSessions() << ";Séances planifiées;" << model->nbTotalSessions() << "\n\n";
+    out << "N° Inscription;Nom;Prénom;E-mail;Absences;Absences justifiées;% des absences\n";
+    for (const auto &e : model->getStudentList()) {
+        out << champ(e.inscri) << ';' << champ(e.lastName) << ';' << champ(e.firstName) << ';'
+            << champ(e.mail) << ';' << e.nbAbsences << ';' << e.nbJustified << ';'
+            << QLocale(QLocale::French).toString(model->absencePercentage(e.nbAbsences), 'f', 2) << "\n";
+    }
+    out.flush();
+    if (!file.commit()) {
+        qWarning() << "Erreur d'écriture du fichier :" << filePath;
+    }
 }
 
 template<typename... Args>

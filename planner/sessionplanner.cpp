@@ -7,39 +7,32 @@ SessionPlanner::SessionPlanner(QObject *parent)
 {}
 
 
-bool SessionPlanner::addSession(const int moduleId, const int courseType, const QString& date, const QString& startTime, const int duration) {
+int SessionPlanner::addSession(const int moduleId, const int courseType, const QString& date, const QString& startTime, const int duration, const int weeks) {
     auto &store {dal::dataStore()};
     // Convertir la date (format dd/MM/yyyy)
-    QDate _date {QDate::fromString(date, "dd/MM/yyyy")};
-
-    const int sessionId {store.sessions().insert(moduleId, courseType, _date, startTime, duration)};
-    if (sessionId < 0) {
-        qWarning()<<"module_id: "<<moduleId<<" type_id:"<<courseType<<" date: "<<_date<<" duree: "<<duration;
-        return false;
+    const QDate firstDate {QDate::fromString(date, "dd/MM/yyyy")};
+    if (!firstDate.isValid() || weeks < 1) {
+        qWarning() << "Date ou nombre de semaines invalide :" << date << weeks;
+        return -1;
     }
+    int firstId {-1};
 
-    // Étape 1 : Trouver la section associée au module
-    const int sectionId {store.modules().findSectionId(moduleId)};
-    if (sectionId < 0) {
-        return false;
-    }
-
-    // Étape 2 : Récupérer les étudiants de cette section
-    const auto students {store.students().findBySection(sectionId)};
-    if (!store.lastError().isEmpty()) {
-        return false;
-    }
-
-    // Étape 3 : Insérer une absence pour chaque étudiant
-    const int defaultPresenceId {1};
-    for (const StudentRecord &student : students) {
-        if (!store.absences().insert(sessionId, student.id, defaultPresenceId, _date)) {
-            qWarning() << "Erreur lors de l'ajout d'une absence pour l'étudiant ID" << student.id;
-            // Continuer ou return false selon la politique
+    // Toutes les séances et leurs absences sont créées ensemble, ou pas du tout
+    const bool ok {store.transaction([&]() {
+        for (int week {}; week < weeks; ++week) {
+            const QDate day {firstDate.addDays(7 * week)};
+            const int sessionId {store.sessions().insert(moduleId, courseType, day, startTime, duration)};
+            if (sessionId < 0) {
+                qWarning()<<"module_id: "<<moduleId<<" type_id:"<<courseType<<" date: "<<day<<" duree: "<<duration;
+                return false;
+            }
+            if (firstId < 0)
+                firstId = sessionId;
+            // Une absence (non marquée) pour chaque étudiant de la section
+            if (store.absences().insertMissing(sessionId) < 0)
+                return false;
         }
-    }
-    return true;
+        return true;
+    })};
+    return ok ? firstId : -1;
 }
-
-
-

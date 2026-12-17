@@ -16,7 +16,9 @@ bool AbsenceDatabaseManager::databaseExists() const {
 
 void AbsenceDatabaseManager::openDatabase() {
     const QString suffix {dal::dataStore().connection().nameSuffix()};
-    QString filePath = QFileDialog::getOpenFileName(nullptr, "Ouvrir une BD","", QString("Fichiers DB (abs_????_????%1)").arg(suffix));
+    // Proposer le dossier de la base courante
+    const QString dir {QFileInfo(am::dbInfo.dbName).absolutePath()};
+    QString filePath = QFileDialog::getOpenFileName(nullptr, "Ouvrir une BD", dir, QString("Fichiers DB (abs_????_????%1)").arg(suffix));
     if (filePath.isNull()) {
         return;
     }
@@ -40,6 +42,19 @@ void AbsenceDatabaseManager::openDatabase() {
         emit databaseReady();
     }
 }
+void AbsenceDatabaseManager::openCurrentYearDatabase() {
+    init();
+    if (databaseExists()) {
+        emit databaseReady();
+    } else {
+        createDatabase();
+    }
+}
+
+void AbsenceDatabaseManager::reportError(const QString &message) {
+    emit errorOccurred(message);
+}
+
 void AbsenceDatabaseManager::closeDatabase() {
     dal::dataStore().connection().close();
     emit databaseClosed();
@@ -54,10 +69,9 @@ void AbsenceDatabaseManager::init() {
     int year {currentDate.year()};
     m_educationYear=month<=8 ? QPair<int,int>{year - 1,year} : QPair<int,int>{year,year+1};
     emit educationYearChanged();
-    am::dbInfo.dbName = QString("abs_%1_%2%3")
+    am::dbInfo.dbName = dal::dataStore().connection().defaultName(QString("abs_%1_%2")
                             .arg(m_educationYear.first)
-                            .arg(m_educationYear.second)
-                            .arg(dal::dataStore().connection().nameSuffix());
+                            .arg(m_educationYear.second));
     qDebug()<<"DB Name: "<<am::dbInfo.dbName;
 }
 void AbsenceDatabaseManager::initialize() {
@@ -73,6 +87,7 @@ void AbsenceDatabaseManager::initialize() {
 
 void AbsenceDatabaseManager::createDatabase() {
     if (!dal::dataStore().connection().create(am::dbInfo.dbName)) {
+        emit errorOccurred("Impossible de créer la base " + am::dbInfo.dbName);
         return;
     }
     emit databaseReady();

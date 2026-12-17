@@ -5,6 +5,7 @@
         <file>icons/help-about.svg</file>
         <file>icons/enhance.png</file>
         <file>icons/blue-fileopen.svg</file>
+        <file>icons/database-close.svg</file>
         <file>qml/MyButton.qml</file>
         <file>qml/MyGroupBox.qml</file>
         <file>qml/MyComboBox.qml</file>

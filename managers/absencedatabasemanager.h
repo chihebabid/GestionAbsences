@@ -15,11 +15,16 @@ public:
     void initialize();
     Q_INVOKABLE void openDatabase();
     Q_INVOKABLE void closeDatabase();
+    // Ouvrir la base de l'année universitaire courante, en la créant si nécessaire
+    Q_INVOKABLE void openCurrentYearDatabase();
+    // Afficher un message d'erreur à l'utilisateur (signal errorOccurred)
+    Q_INVOKABLE void reportError(const QString &message);
     QVariantList getEducationYear() const;
 signals:
     void askUserToCreateDatabase();
     void databaseReady();
     void databaseClosed();
+    void errorOccurred(const QString &message);
     void educationYearChanged();
 private:
     bool databaseExists() const;

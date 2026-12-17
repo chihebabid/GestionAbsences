@@ -10,7 +10,7 @@
 class SummaryTableModel : public QAbstractTableModel
 {
     Q_OBJECT
-    enum Roles { InscriRole = Qt::UserRole + 1,LastNameRole, FirstNameRole,NbAbsenceRole,PercentageRole };
+    enum Roles { InscriRole = Qt::UserRole + 1,LastNameRole, FirstNameRole,NbAbsenceRole,PercentageRole,JustifiedRole,MailRole };
     static constexpr int c_columncount {5};
 
     Q_PROPERTY(int nbSessions READ nbSessions WRITE setNbSessions NOTIFY nbSessionsChanged)
@@ -26,15 +26,30 @@ public:
     int nbSessions() const;
     void setNbTotalSessions(const int);
     int nbTotalSessions() const;
+    // Pourcentage d'absences sur les séances effectuées (0 si aucune séance)
+    double absencePercentage(const int nbAbsences) const;
     am::Info_t getCurrentInfo() const;
     const QList<StudentAbsence> &getStudentList() const;
     const QString getCourseTypeList() const;
+    // Recharger avec le module et les types de séances courants
+    Q_INVOKABLE void reload();
+    // Absences, retards et absences justifiées de l'étudiant affiché à la ligne row
+    Q_INVOKABLE QVariantList absenceDetails(int row) const;
+    Q_INVOKABLE bool setAbsenceNote(int absenceId, const QString &note);
+    // Justifier (ou non) une absence ; la synthèse est recalculée
+    Q_INVOKABLE bool setAbsenceJustified(int absenceId, bool justified);
+    // Adresses e-mail des étudiants dont le pourcentage d'absences dépasse threshold
+    Q_INVOKABLE QStringList mailsAbove(double threshold) const;
+    Q_INVOKABLE int copyMailsAbove(double threshold) const;
+    Q_INVOKABLE QString moduleName() const;
 signals:
     void nbSessionsChanged();
 private:
     QList<StudentAbsence> m_data;
     am::Info_t m_info;
     QString m_types_course;
+    int m_module_id {-1};
+    QVariantList m_type_ids;
     Q_OBJECT_BINDABLE_PROPERTY_WITH_ARGS(SummaryTableModel,int,m_nb_sessions,0,&SummaryTableModel::nbSessionsChanged)
     Q_OBJECT_BINDABLE_PROPERTY_WITH_ARGS(SummaryTableModel,int,m_nb_total_sessions,0,&SummaryTableModel::nbSessionsChanged)
 

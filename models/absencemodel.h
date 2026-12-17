@@ -20,6 +20,8 @@ public:
     bool setData(const QModelIndex &index, const QVariant &value, int role) override;
 
     Q_INVOKABLE bool setPresence(int row, int presenceId);
+    // Affecte presenceId aux étudiants non encore marqués ; renvoie leur nombre
+    Q_INVOKABLE int markUnmarked(int presenceId);
     Q_INVOKABLE void loadEtudiantsForSeance(const int seanceId);
     const QList<am::Etudiant> &getListeEtudiants() const;
     SessionModel *getSeance() const;
@@ -27,6 +29,8 @@ public:
 private:
     QList<am::Etudiant> m_data;
     SessionModel* m_seance;
+    int m_session_id {-1};
+    void emitRowChanged(int row);
 };
 
 #endif // ABSENCEMODEL_H

@@ -25,10 +25,14 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     Q_INVOKABLE void loadModulesForSection(const int sectionId,const int semestre);
-    Q_INVOKABLE void addModuleForSection(const QString &nom,const int sectionId,const int semestre);
+    Q_INVOKABLE void addModuleForSection(const QString &nom,const int sectionId,const int semestre,const int annee);
     Q_INVOKABLE void deleteSelected();
+    Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void updateModule(int index, const QString &nouveauNom);
     Q_INVOKABLE int getId(const int index);
+    Q_INVOKABLE int indexOfId(const int id) const;
+signals:
+    void errorOccurred(const QString &message);
 private:
     QList<Module> m_modules;
 };

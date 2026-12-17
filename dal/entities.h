@@ -1,5 +1,6 @@
 #ifndef ENTITIES_H
 #define ENTITIES_H
+#include <QDate>
 #include <QString>
 
 /*
@@ -30,6 +31,15 @@ struct Presence {
     QString label;
 };
 
+// Identifiants des états de présence (données initiales de la base)
+namespace PresenceId {
+    constexpr int Unmarked {1};
+    constexpr int Present {2};
+    constexpr int Absent {3};
+    constexpr int Late {4};
+    constexpr int Excused {5};
+}
+
 struct Session {
     int id;
     QString section;
@@ -54,7 +64,29 @@ struct StudentAbsence {
     QString inscri;
     QString lastName;
     QString firstName;
-    int nbAbsences {0};
+    QString mail;
+    int nbAbsences {0};     // Absences non justifiées (seules prises en compte dans le pourcentage)
+    int nbJustified {0};    // Absences justifiées
+};
+
+// Détail d'une absence, d'un retard ou d'une absence justifiée d'un étudiant
+struct AbsenceDetail {
+    int absenceId;
+    QString date;           // Format "yyyy-MM-dd"
+    QString start;
+    int duration;
+    QString type;
+    int presenceId;
+    QString presence;
+    QString note;
+};
+
+// Critères de recherche des séances (-1 : pas de filtre)
+struct SessionFilter {
+    QDate from;          // Invalide : pas de borne inférieure
+    int sectionId {-1};
+    int semestre {-1};
+    int moduleId {-1};
 };
 
 // Champs modifiables d'un étudiant

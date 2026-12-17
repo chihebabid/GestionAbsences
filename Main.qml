@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Controls.Material
 
 import "."
+import "qrc:/qml/."
 import "ui/dialogs"
 import "ui/components"
 
@@ -66,7 +67,7 @@ ApplicationWindow {
 
                 ListElement {
                     pageTitle: qsTr("Fermer")
-                    pageIcon: "qrc:/icons/help-about.svg"
+                    pageIcon: "qrc:/icons/database-close.svg"
                 }
 
                 ListElement {
@@ -132,6 +133,8 @@ ApplicationWindow {
         TabBar {
             id: tabBar
             Layout.fillWidth: true
+            // Pas de navigation sans base ouverte
+            enabled: isDatabaseReady
             currentIndex: currentTab
             onCurrentIndexChanged: currentTab = currentIndex
 
@@ -152,10 +155,47 @@ ApplicationWindow {
             }
         }
 
+        // Aucune base ouverte : proposer d'en ouvrir ou d'en créer une
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !isDatabaseReady
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 16
+
+                Text {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "Aucune base de données ouverte"
+                    font.pixelSize: 20
+                    color: "#555555"
+                }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 12
+
+                    MyButton {
+                        text: "Ouvrir une base"
+                        onClicked: databaseManager.openDatabase()
+                    }
+
+                    MyButton {
+                        text: "Base de l'année " + databaseManager.educationYear[0] + " - " + databaseManager.educationYear[1]
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Ouvrir la base de l'année universitaire en cours (créée si nécessaire)"
+                        onClicked: databaseManager.openCurrentYearDatabase()
+                    }
+                }
+            }
+        }
+
         StackLayout {
             id: stack
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: isDatabaseReady
             currentIndex: currentTab
 
             // Onglet 0
@@ -186,6 +226,35 @@ ApplicationWindow {
         }
     }
 
+    // Les onglets restent chargés : rafraîchir l'onglet affiché avec les données à jour
+    onCurrentTabChanged: {
+        let loader = stack.children[currentTab]
+        if (loader && loader.item && typeof loader.item.refresh === "function")
+            loader.item.refresh()
+    }
+
+    // Erreurs signalées par les modèles et les gestionnaires
+    MessageDialog {
+        id: errorDialog
+        title: "Erreur"
+        buttons: MessageDialog.Ok
+    }
+
+    function showError(message) {
+        errorDialog.text = message
+        errorDialog.open()
+    }
+
+    Connections {
+        target: sectionModel
+        function onErrorOccurred(message) { root.showError(message) }
+    }
+
+    Connections {
+        target: studentManager
+        function onSError(error) { root.showError(error) }
+    }
+
     MessageDialog {
         id: confirmDialog
         title: "Initialisation de la base de données"
@@ -203,6 +272,10 @@ ApplicationWindow {
         function onDatabaseReady() {            
             root.isDatabaseReady = true
             console.log("Base de données prête !")
+        }
+
+        function onErrorOccurred(message) {
+            root.showError(message)
         }
 
         function onDatabaseClosed() {

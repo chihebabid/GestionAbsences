@@ -8,6 +8,7 @@
 class SqliteConnection : public IDatabaseConnection {
 public:
     QString nameSuffix() const override;
+    QString defaultName(const QString &baseName) override;
     bool exists(const QString &name) const override;
     bool open(const QString &name) override;
     bool create(const QString &name) override;
@@ -15,6 +16,11 @@ public:
     bool isOpen() const override;
 private:
     void createSchema();
+    // Met à jour le schéma d'une base créée par une version précédente
+    bool upgradeSchema();
+    bool upgradeToV1();
+    bool upgradeToV2();
+    bool execAll(const QStringList &stmts);
     QSqlDatabase m_db;
 };
 
@@ -30,9 +36,10 @@ public:
     IStudentRepository &students() override { return m_students; }
     ISessionRepository &sessions() override { return m_sessions; }
     IAbsenceRepository &absences() override { return m_absences; }
-    QString lastError() const override { return m_lastError; }
+    bool transaction(const std::function<bool()> &work) override;
+    QString lastError() const override { return m_ctx.lastError; }
 private:
-    QString m_lastError;
+    SqliteContext m_ctx;
     SqliteConnection m_connection;
     SqliteSectionRepository m_sections;
     SqliteModuleRepository m_modules;

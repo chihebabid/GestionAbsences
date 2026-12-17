@@ -67,6 +67,11 @@ bool AbsenceModel::setData(const QModelIndex &index, const QVariant &value, int 
 void AbsenceModel::loadEtudiantsForSeance(const int seanceId) {
     qDebug()<<"Received seanceId: "<<seanceId;
     beginResetModel();
+    m_session_id = seanceId;
+    // Étudiants ajoutés à la section après la planification de la séance
+    if (seanceId >= 0) {
+        dal::dataStore().absences().insertMissing(seanceId);
+    }
     m_data = dal::dataStore().absences().findBySession(seanceId);
     endResetModel();
     qDebug()<<"Size: "<<m_data.size();
@@ -77,13 +82,33 @@ bool AbsenceModel::setPresence(int row, int presenceId) {
     if (row < 0 || row >= m_data.size())
         return false;
 
+    // Le modèle n'est modifié que si l'enregistrement a réussi
+    if (!dal::dataStore().absences().setPresence(m_data[row].id, presenceId))
+        return false;
+
     m_data[row].presence = presenceId;
+    emitRowChanged(row);
+    return true;
+}
 
-    QModelIndex idx = index(row, 3); // colonne 3 = présence
-    emit dataChanged(idx, idx, {PresenceRole});
+int AbsenceModel::markUnmarked(int presenceId) {
+    if (m_session_id < 0)
+        return 0;
+    const int count {dal::dataStore().absences().setPresenceForSession(m_session_id, presenceId, PresenceId::Unmarked)};
+    if (count <= 0)
+        return 0;
+    for (int row {}; row < m_data.size(); ++row) {
+        if (m_data[row].presence == PresenceId::Unmarked) {
+            m_data[row].presence = presenceId;
+            emitRowChanged(row);
+        }
+    }
+    return count;
+}
 
-
-    return dal::dataStore().absences().setPresence(m_data[row].id, presenceId);
+// Toute la ligne dépend de la présence (couleur des étudiants non marqués)
+void AbsenceModel::emitRowChanged(int row) {
+    emit dataChanged(index(row, 0), index(row, c_columncount - 1), {PresenceRole});
 }
 
 const QList<Etudiant> &AbsenceModel::getListeEtudiants() const {

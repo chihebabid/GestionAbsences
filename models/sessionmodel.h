@@ -23,6 +23,13 @@ public:
     Q_INVOKABLE const Session& getSelectedSession() const;
     Q_INVOKABLE void setSelectedIndex(const int index);
     Q_INVOKABLE bool removeSession(const int index);
+    // Filtrer par section, semestre et module (-1 : pas de filtre), puis recharger
+    Q_INVOKABLE void setFilter(const int sectionId, const int semestre, const int moduleId);
+    // Indice de la séance d'identifiant id, -1 si elle n'est pas affichée
+    Q_INVOKABLE int indexOfId(const int id) const;
+    // Date (dd/MM/yyyy), heure de début et durée (minutes) de la séance affichée à index
+    Q_INVOKABLE QVariantMap sessionInfo(const int index) const;
+    Q_INVOKABLE bool rescheduleSession(const int index, const QString &date, const QString &startTime, const int duration);
     bool includePast() const;
     void setIncludePast(const bool include);
 
@@ -34,6 +41,7 @@ private:
     QList<Session> m_data;
     int m_current_index {-1};
     bool m_include_past {false};
+    SessionFilter m_filter;
 
 };
 

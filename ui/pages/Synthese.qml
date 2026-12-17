@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import com.enhancetech.absences
 import "qrc:/qml/."
 import "../components"
 
@@ -13,12 +14,127 @@ Rectangle {
         id: moduleModelSynthese
     }
 
-    // Use C++ provided CourseTypeModel via context property 'courseTypeModel'
-    Connections {
-        target: databaseManager
-        function onDatabaseReady() {
-            console.log("Load sessions from DB... console log ")
-            courseTypeModel.load()
+    // Recherche et tri de la synthèse (l'impression garde l'ordre alphabétique)
+    StudentFilterProxyModel {
+        id: summaryProxy
+        sourceModel: summaryTableModel
+        searchRoles: ["inscri", "lastName", "firstName"]
+        filterText: searchSynthese.text
+    }
+
+    // Types de séances propres à cet onglet (le modèle global sert à l'Accueil)
+    CourseTypeModel {
+        id: courseTypeModelSynthese
+        Component.onCompleted: load()
+    }
+
+    // Appelé par Main.qml à l'affichage de l'onglet : modules et synthèse à jour
+    function refresh() {
+        let moduleId = lModulesSynthese.currentIndex >= 0
+                ? moduleModelSynthese.getId(lModulesSynthese.currentIndex) : -1
+        groupSemestreSynthese.updateListeModule()
+        let index = moduleModelSynthese.indexOfId(moduleId)
+        lModulesSynthese.currentIndex = index >= 0 ? index : (lModulesSynthese.count > 0 ? 0 : -1)
+        groupSemestreSynthese.updateListeSeance()
+    }
+
+    // Courriel d'avertissement aux étudiants dépassant le seuil (destinataires en copie cachée)
+    function warnByMail(threshold) {
+        let mails = summaryTableModel.mailsAbove(threshold)
+        if (mails.length === 0) {
+            databaseManager.reportError("Aucun étudiant (avec une adresse e-mail) ne dépasse " + threshold + " % d'absences.")
+            return
+        }
+        let subject = "Avertissement : absences en " + summaryTableModel.moduleName()
+        let body = "Bonjour,\n\nVotre taux d'absences non justifiées dans le module "
+                + summaryTableModel.moduleName() + " dépasse " + threshold + " %.\n"
+                + "Nous vous rappelons que l'assiduité est obligatoire.\n\nCordialement,"
+        Qt.openUrlExternally("mailto:?bcc=" + encodeURIComponent(mails.join(","))
+                             + "&subject=" + encodeURIComponent(subject)
+                             + "&body=" + encodeURIComponent(body))
+    }
+
+    // Détail des absences d'un étudiant, avec justification
+    Dialog {
+        id: detailDialog
+        title: "Absences de " + studentName
+        anchors.centerIn: parent
+        width: Math.min(syntheseInterface.width - 40, 760)
+        height: Math.min(syntheseInterface.height - 40, 480)
+        modal: true
+        standardButtons: Dialog.Close
+        property int sourceRow: -1
+        property string studentName: ""
+
+        function show(row, name) {
+            sourceRow = row
+            studentName = name
+            detailList.model = summaryTableModel.absenceDetails(row)
+            open()
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 6
+
+            Text {
+                visible: detailList.count === 0
+                text: "Aucune absence ni aucun retard pour les types de séances sélectionnés."
+                color: "#555555"
+            }
+
+            ListView {
+                id: detailList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                }
+                delegate: Rectangle {
+                    width: ListView.view.width
+                    height: 44
+                    border.color: "#d0d0d0"
+                    radius: 4
+                    required property var modelData
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 8
+                        Text {
+                            Layout.preferredWidth: 190
+                            text: modelData.date + "  " + modelData.start + " - " + modelData.end + "  (" + modelData.type + ")"
+                        }
+                        Text {
+                            Layout.preferredWidth: 70
+                            text: modelData.presence
+                            font.bold: true
+                            color: modelData.presenceId === 3 ? "#c62828"
+                                 : modelData.presenceId === 4 ? "#ef6c00" : "#1565c0"
+                        }
+                        // Absent <-> Justifié (sans effet sur un retard)
+                        CheckBox {
+                            text: "Justifiée"
+                            visible: modelData.presenceId !== 4
+                            checked: modelData.presenceId === 5
+                            onToggled: {
+                                if (summaryTableModel.setAbsenceJustified(modelData.absenceId, checked))
+                                    detailList.model = summaryTableModel.absenceDetails(detailDialog.sourceRow)
+                            }
+                        }
+                        TextField {
+                            Layout.fillWidth: true
+                            placeholderText: "Justification (ex. certificat médical)"
+                            text: modelData.note
+                            onEditingFinished: {
+                                if (text !== modelData.note)
+                                    summaryTableModel.setAbsenceNote(modelData.absenceId, text)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -76,7 +192,7 @@ Rectangle {
                                 + " module: " + lModulesSynthese.currentIndex)
                     let moduleId = lModulesSynthese.model.getId(
                             lModulesSynthese.currentIndex)
-                    courseTypeModel.loadCourseTypesForModule(moduleId)
+                    courseTypeModelSynthese.loadCourseTypesForModule(moduleId)
                     sendTypesCours(moduleId)
                 }
             }
@@ -157,7 +273,7 @@ Rectangle {
                         spacing: 8
 
                         Repeater {
-                            model: courseTypeModel
+                            model: courseTypeModelSynthese
                             delegate: CheckBox {
                                 text: model.name
                                 property int typeId: model.id
@@ -203,8 +319,12 @@ Rectangle {
                                                    + summaryTableModel.nbTotalSessions : ""
                     }
 
-                    Item {
+                    MyTextField {
+                        id: searchSynthese
                         Layout.fillWidth: true
+                        placeholderText: "Rechercher (nom, prénom, n° d'inscription)"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Double-cliquez sur un étudiant pour voir le détail de ses absences et les justifier"
                     }
 
                     // Légende : mêmes seuils que les couleurs des lignes du tableau
@@ -229,6 +349,40 @@ Rectangle {
                                 color: "#555555"
                             }
                         }
+                    }
+
+                    // Avertir par e-mail les étudiants au-delà d'un seuil
+                    MyButton {
+                        id: btnMails
+                        text: "E-mails…"
+                        enabled: summaryTableModel.nbSessions > 0
+                        onClicked: mailMenu.popup()
+                        Menu {
+                            id: mailMenu
+                            MenuItem {
+                                text: "Copier les e-mails (> 15 %)"
+                                onTriggered: summaryTableModel.copyMailsAbove(15)
+                            }
+                            MenuItem {
+                                text: "Copier les e-mails (> 30 %)"
+                                onTriggered: summaryTableModel.copyMailsAbove(30)
+                            }
+                            MenuSeparator {}
+                            MenuItem {
+                                text: "Avertissement par e-mail (> 15 %)"
+                                onTriggered: syntheseInterface.warnByMail(15)
+                            }
+                            MenuItem {
+                                text: "Avertissement par e-mail (> 30 %)"
+                                onTriggered: syntheseInterface.warnByMail(30)
+                            }
+                        }
+                    }
+
+                    MyButton {
+                        id: btnExporterCsv
+                        text: "Exporter CSV"
+                        onClicked: printerManage.startPrinting("csv")
                     }
 
                     MyButton {
@@ -263,21 +417,31 @@ Rectangle {
                         spacing: myColumnSynthese.columnSpacing
                         height: 36
 
+                        // Clic sur un en-tête : trier (les colonnes numériques commencent par le plus grand)
                         Repeater {
                             model: ["N˚ inscription", "Nom", "Prénom", "Nombre d'absences", "Pourcentage"]
                             Rectangle {
                                 width: myColumnSynthese.columnWidth(index)
                                 height: parent.height
-                                color: "#0078d4"
+                                color: headerMouse.containsMouse ? "#106ebe" : "#0078d4"
                                 border.color: "#d0d0d0"
                                 border.width: 1
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: modelData
+                                    text: modelData + (summaryProxy.sortedColumn === index
+                                                       ? (summaryProxy.descending ? " ▼" : " ▲") : "")
                                     font.pixelSize: 14
                                     font.bold: true
                                     color: "#ffffff"
+                                }
+
+                                MouseArea {
+                                    id: headerMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: summaryProxy.toggleSort(index, index >= 3)
                                 }
                             }
                         }
@@ -296,7 +460,7 @@ Rectangle {
                         columnSpacing: myColumnSynthese.columnSpacing
                         rowSpacing: 1
                         clip: true
-                        model: summaryTableModel
+                        model: summaryProxy
                         z: 2
                         ScrollBar.vertical: ScrollBar {
                             policy: ScrollBar.AsNeeded
@@ -304,6 +468,25 @@ Rectangle {
 
                         columnWidthProvider: function (col) {
                             return myColumnSynthese.columnWidth(col);
+                        }
+
+                        // pressDelay retient les appuis : onDoubleClicked n'arrive jamais aux cellules.
+                        // Le double-clic est donc reconstitué à partir de deux clics rapprochés sur la même ligne.
+                        property int lastClickedRow: -1
+                        property double lastClickTime: 0
+                        function rowClicked(proxyRow) {
+                            let now = Date.now()
+                            if (proxyRow === lastClickedRow
+                                    && now - lastClickTime <= Qt.styleHints.mouseDoubleClickInterval) {
+                                lastClickedRow = -1
+                                let sourceRow = summaryProxy.sourceRow(proxyRow)
+                                let name = summaryProxy.data(summaryProxy.index(proxyRow, 1)) + " "
+                                         + summaryProxy.data(summaryProxy.index(proxyRow, 2))
+                                detailDialog.show(sourceRow, name)
+                            } else {
+                                lastClickedRow = proxyRow
+                                lastClickTime = now
+                            }
                         }
 
                         delegate: Rectangle {
@@ -329,6 +512,13 @@ Rectangle {
                                     sourceComponent: textItem
                                 }
 
+                                // Double-clic : détail des absences de l'étudiant
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: parent.parent.TableView.view.rowClicked(parent.parent.row)
+                                }
+
                                 Component {
                                     id: textItem
                                     Text {
@@ -343,7 +533,10 @@ Rectangle {
                                             case 2:
                                                 return model.firstName
                                             case 3:
-                                                return model.presence
+                                                // Absences non justifiées (+ justifiées, non comptées)
+                                                return model.presence + (model.justified > 0
+                                                        ? " (+" + model.justified + " justifiée"
+                                                          + (model.justified > 1 ? "s" : "") + ")" : "")
                                             case 4:
                                                 return Number(
                                                             model.percentage).toFixed(

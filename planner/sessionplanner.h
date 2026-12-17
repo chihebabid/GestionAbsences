@@ -9,7 +9,9 @@ class SessionPlanner : public QObject
     QML_ELEMENT
 public:
     explicit SessionPlanner(QObject *parent = nullptr);
-    Q_INVOKABLE bool addSession(const int moduleId, const int courseType, const QString& date, const QString& startTime, const int duration);
+    // Crée la séance (répétée chaque semaine pendant weeks semaines) et une absence par étudiant.
+    // Renvoie l'identifiant de la première séance, -1 en cas d'erreur
+    Q_INVOKABLE int addSession(const int moduleId, const int courseType, const QString& date, const QString& startTime, const int duration, const int weeks = 1);
 signals:
 };
 

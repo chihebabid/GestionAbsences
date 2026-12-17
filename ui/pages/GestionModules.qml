@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Material
+import QtQuick.Dialogs
 import "qrc:/qml/."
 import "../components"
 
@@ -10,6 +11,21 @@ Rectangle {
 
     ModuleModel {
         id: moduleModel
+        onErrorOccurred: message => databaseManager.reportError(message)
+    }
+
+    // Appelé par Main.qml à l'affichage de l'onglet
+    function refresh() {
+        updateListeModules()
+    }
+
+    MessageDialog {
+        id: confirmDeleteModules
+        title: "Supprimer les modules"
+        text: "Supprimer les modules sélectionnés ?"
+        informativeText: "Leurs séances et les présences saisies seront également supprimées."
+        buttons: MessageDialog.Ok | MessageDialog.Cancel
+        onAccepted: moduleModel.deleteSelected()
     }
 
     // Recharger les modules selon la section et le semestre sélectionnés
@@ -102,7 +118,8 @@ Rectangle {
                                 let sectionId = sectionModel.getSectionId(index)
                                 moduleModel.addModuleForSection(
                                             newModule.text, sectionId,
-                                            semestreCombo.currentValue)
+                                            semestreCombo.currentValue,
+                                            databaseManager.educationYear[0])
                                 newModule.text = ""
                             }
                         }
@@ -116,7 +133,7 @@ Rectangle {
                     MyButton {
                         text: "Supprimer"
                         onClicked: {
-                            moduleModel.deleteSelected()
+                            confirmDeleteModules.open()
                         }
                     }
                 }
@@ -133,7 +150,10 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    interactive: false
+                    // Molette et pavé tactile actifs ; le glisser à la souris reste réservé aux clics
+                    interactive: true
+                    acceptedButtons: Qt.NoButton
+                    boundsBehavior: Flickable.StopAtBounds
                     model: moduleModel
                     ScrollBar.vertical: ScrollBar {
                         policy: ScrollBar.AsNeeded
@@ -170,7 +190,7 @@ Rectangle {
                                 if (mouse.modifiers & Qt.ControlModifier) {
                                     model.selected = !model.selected
                                 } else {
-                                    sectionModel.clearSelection()
+                                    moduleModel.clearSelection()
                                     moduleField.forceActiveFocus()
                                     mouseSection.focus = false
                                     moduleField.z = 1

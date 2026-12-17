@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Material
+import QtQuick.Dialogs
 import "qrc:/qml/."
 import "../components"
 
@@ -8,6 +9,16 @@ Rectangle {
     id: gestionSections
     visible: true
     color: "transparent"
+
+    MessageDialog {
+        id: confirmDeleteSections
+        title: "Supprimer les sections"
+        text: "Supprimer les sections sélectionnées ?"
+        informativeText: "Leurs modules, séances et présences seront également supprimés. "
+                         + "Une section contenant des étudiants ne peut pas être supprimée."
+        buttons: MessageDialog.Ok | MessageDialog.Cancel
+        onAccepted: sectionModel.deleteSelected()
+    }
 
     ColumnLayout {
         id: pageLayout
@@ -62,7 +73,7 @@ Rectangle {
                     MyButton {
                         text: "Supprimer"
                         onClicked: {
-                            sectionModel.deleteSelected()
+                            confirmDeleteSections.open()
                         }
                     }
                 }
@@ -79,7 +90,10 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    interactive: false
+                    // Molette et pavé tactile actifs ; le glisser à la souris reste réservé aux clics
+                    interactive: true
+                    acceptedButtons: Qt.NoButton
+                    boundsBehavior: Flickable.StopAtBounds
                     model: sectionModel
                     ScrollBar.vertical: ScrollBar {
                         policy: ScrollBar.AsNeeded

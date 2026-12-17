@@ -3,10 +3,8 @@
 #include "studentmanager.h"
 #include "sessionplanner.h"
 #include "absencedatabasemanager.h"
-#include "manageselectedsectionmodule.h"
 #include "sectionmodel.h"
 #include "modulemodel.h"
-#include "studentsmodel.h"
 #include "coursetypemodel.h"
 #include "sessionmodel.h"
 
@@ -37,12 +35,13 @@ int main(int argc, char *argv[])
         qputenv("QT_QPA_PLATFORMTHEME", "kde");
     }*/
     QApplication app(argc, argv);
+    // Détermine le dossier de données (QStandardPaths::AppDataLocation)
+    QCoreApplication::setOrganizationName("EnhanceTech");
+    QCoreApplication::setApplicationName("GestionAbsences");
     QQuickStyle::setStyle("Fusion");
 
     // Choix du SGBD : pour en changer, fournir une autre implémentation de IDataStore
     dal::setDataStore(std::make_unique<SqliteDataStore>());
-
-    QQmlApplicationEngine engine;
 
     AbsenceDatabaseManager dbManager;    
     SectionModel sectionModel;
@@ -53,7 +52,11 @@ int main(int argc, char *argv[])
     PresenceModel presenceModel;
     PrinterManager printerManage;
     SummaryTableModel summaryTableModel{};
-    auto studentManager {new StudentManager{}};
+    auto studentManager {new StudentManager{&app}};
+
+    // Déclaré après les modèles : détruit en premier à la fermeture, pendant que
+    // les modèles utilisés par le QML existent encore (sinon plantage à la sortie)
+    QQmlApplicationEngine engine;
 
     engine.rootContext()->setContextProperty("databaseManager", &dbManager);
     engine.rootContext()->setContextProperty("wSectionModel", &wSectionModel);
@@ -75,7 +78,10 @@ int main(int argc, char *argv[])
     engine.loadFromModule("com.enhancetech.absences", "Main");
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&sectionModel,&SectionModel::loadSections);
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&courseTypeModel,&CourseTypeModel::load);
-    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&sessionModel,&SessionModel::loadSessions);
+    // Les filtres de la base précédente ne s'appliquent plus
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&sessionModel,[&sessionModel]() {
+        sessionModel.setFilter(-1, -1, -1);
+    });
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&presenceModel,&PresenceModel::loadFromDatabase);
     // Vider les listes qui dépendent d'une sélection faite dans la base précédente
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&absenceModel,[&absenceModel]() {
@@ -93,6 +99,12 @@ int main(int argc, char *argv[])
     QObject::connect(&printerManage,&PrinterManager::s_printAbsence, [&absenceModel,&printerManage]() {
         printerManage.setModel(&absenceModel);
         printerManage.imprimerAbsenceSeance();
+    });
+
+    // Exporter la synthèse au format CSV
+    QObject::connect(&printerManage,&PrinterManager::s_exportCsv, [&summaryTableModel,&printerManage]() {
+        printerManage.setModel(&summaryTableModel);
+        printerManage.exporterSyntheseCsv();
     });
 
     // Imprimer les absences pour l'ensemble des séances
