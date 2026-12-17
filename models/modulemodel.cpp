@@ -1,10 +1,21 @@
 #include "modulemodel.h"
 #include "datastore.h"
 #include <QDebug>
+#include <algorithm>
 
 ModuleModel::ModuleModel(QObject *parent)
     : QAbstractListModel{parent}
-{}
+{
+    // Nombre d'éléments sélectionnés à recalculer à chaque changement des lignes
+    connect(this, &QAbstractItemModel::dataChanged, this, &ModuleModel::selectedCountChanged);
+    connect(this, &QAbstractItemModel::modelReset, this, &ModuleModel::selectedCountChanged);
+    connect(this, &QAbstractItemModel::rowsInserted, this, &ModuleModel::selectedCountChanged);
+    connect(this, &QAbstractItemModel::rowsRemoved, this, &ModuleModel::selectedCountChanged);
+}
+
+int ModuleModel::selectedCount() const {
+    return std::count_if(m_modules.cbegin(), m_modules.cend(), [](const Module &m) { return m.selected; });
+}
 
 int ModuleModel::rowCount(const QModelIndex &parent) const {
     return m_modules.size();
@@ -35,7 +46,8 @@ bool ModuleModel::setData(const QModelIndex &index, const QVariant &value, int r
     switch (role) {
     case ValeurRole:
         s.nom = value.toString();
-        emit dataChanged(index, index, {role});
+        // Même valeur sous deux rôles : les ComboBox utilisent "name"
+        emit dataChanged(index, index, {ValeurRole, NameRole});
         return true;
     case SelectedRole:
         s.selected = value.toBool();
@@ -106,13 +118,16 @@ void ModuleModel::clearSelection() {
 
 void ModuleModel::updateModule(int index, const QString &nouveauNom) {
     if (index < 0 || index >= m_modules.size()) return;
-    if (nouveauNom.trimmed().isEmpty()) return;
-
+    const QString nom {nouveauNom.trimmed()};
     Module &s = m_modules[index];
+    if (nom.isEmpty() || nom == s.nom) return;
 
-    if (dal::dataStore().modules().rename(s.id, nouveauNom)) {
-        s.nom = nouveauNom;
-        emit dataChanged(this->index(index), this->index(index), {ValeurRole});
+    if (dal::dataStore().modules().rename(s.id, nom)) {
+        s.nom = nom;
+        // Même valeur sous deux rôles : les ComboBox utilisent "name"
+        emit dataChanged(this->index(index), this->index(index), {ValeurRole, NameRole});
+    } else {
+        emit errorOccurred("Impossible de renommer le module : " + dal::dataStore().lastError());
     }
 }
 
@@ -124,6 +139,9 @@ int ModuleModel::indexOfId(const int id) const {
 }
 
 int ModuleModel::getId(const int index) {
+    // -1 si aucun module n'est sélectionné (index invalide)
+    if (index < 0 || index >= m_modules.size())
+        return -1;
     return m_modules[index].id;
 }
 

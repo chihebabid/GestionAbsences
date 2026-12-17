@@ -1,9 +1,9 @@
 import QtQuick
 
 import QtQuick.Layouts
-import QtQuick.Dialogs
-import QtQuick.Controls.Material
+import QtQuick.Controls
 
+import QtQuick.Controls.Material
 import "."
 import "qrc:/qml/."
 import "ui/dialogs"
@@ -182,7 +182,7 @@ ApplicationWindow {
                     }
 
                     MyButton {
-                        text: "Base de l'année " + databaseManager.educationYear[0] + " - " + databaseManager.educationYear[1]
+                        text: "Base de l'année " + databaseManager.currentEducationYear[0] + " - " + databaseManager.currentEducationYear[1]
                         ToolTip.visible: hovered
                         ToolTip.text: "Ouvrir la base de l'année universitaire en cours (créée si nécessaire)"
                         onClicked: databaseManager.openCurrentYearDatabase()
@@ -234,10 +234,10 @@ ApplicationWindow {
     }
 
     // Erreurs signalées par les modèles et les gestionnaires
-    MessageDialog {
+    MyMessageDialog {
         id: errorDialog
         title: "Erreur"
-        buttons: MessageDialog.Ok
+        cancelable: false
     }
 
     function showError(message) {
@@ -255,11 +255,12 @@ ApplicationWindow {
         function onSError(error) { root.showError(error) }
     }
 
-    MessageDialog {
+    MyMessageDialog {
         id: confirmDialog
         title: "Initialisation de la base de données"
-        informativeText: "La base de données des absences est introuvable.\nSouhaitez-vous la créer ?"
-        buttons: MessageDialog.Ok | MessageDialog.Cancel
+        text: "La base de données des absences est introuvable."
+        informativeText: "Souhaitez-vous la créer ?"
+        acceptText: "Créer"
         onAccepted: databaseManager.createDatabase()
     }
 

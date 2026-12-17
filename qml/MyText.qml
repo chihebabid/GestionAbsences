@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 
+import QtQuick.Controls.Material
 Rectangle {
     id: myTextRoot
     implicitWidth: textItem.implicitWidth + leftPadding + rightPadding

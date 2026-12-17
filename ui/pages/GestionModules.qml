@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Dialogs
 import "qrc:/qml/."
 import "../components"
 
@@ -19,12 +19,12 @@ Rectangle {
         updateListeModules()
     }
 
-    MessageDialog {
+    MyMessageDialog {
         id: confirmDeleteModules
+        acceptText: "Supprimer"
         title: "Supprimer les modules"
         text: "Supprimer les modules sélectionnés ?"
         informativeText: "Leurs séances et les présences saisies seront également supprimées."
-        buttons: MessageDialog.Ok | MessageDialog.Cancel
         onAccepted: moduleModel.deleteSelected()
     }
 
@@ -78,6 +78,7 @@ Rectangle {
 
                 MyComboBox {
                     id: sectionCombo
+                    selectFirst: true
                     Layout.fillWidth: true
                     textRole: "name"
                     model: sectionModel
@@ -132,6 +133,7 @@ Rectangle {
 
                     MyButton {
                         text: "Supprimer"
+                        enabled: moduleModel.selectedCount > 0
                         onClicked: {
                             confirmDeleteModules.open()
                         }
@@ -152,7 +154,9 @@ Rectangle {
                     clip: true
                     // Molette et pavé tactile actifs ; le glisser à la souris reste réservé aux clics
                     interactive: true
-                    acceptedButtons: Qt.NoButton
+                    // Molette seule, pas de défilement au glisser (acceptedButtons : Qt 6.9 et plus ;
+                    // avec Qt 6.8, la liste défile aussi au glisser)
+                    Component.onCompleted: if ("acceptedButtons" in this) acceptedButtons = Qt.NoButton
                     boundsBehavior: Flickable.StopAtBounds
                     model: moduleModel
                     ScrollBar.vertical: ScrollBar {
@@ -171,8 +175,25 @@ Rectangle {
                             anchors.margins: 2
                             text: valeur
                             focus: false
+                            property bool cancelled: false
+
+                            // La saisie rompt la liaison : la rétablir sur la valeur du modèle
+                            // (nouveau nom si le renommage a réussi, ancien sinon)
+                            function restoreBinding() {
+                                text = Qt.binding(() => valeur)
+                            }
+
+                            Keys.onEscapePressed: {
+                                cancelled = true
+                                moduleField.focus = false   // déclenche onEditingFinished
+                            }
+
                             onEditingFinished: {
-                                moduleModel.updateModule(index, text)
+                                // Échap : abandon ; valeur inchangée : rien à enregistrer
+                                if (!cancelled && text !== valeur)
+                                    moduleModel.updateModule(index, text)
+                                cancelled = false
+                                restoreBinding()
                                 moduleField.z = 0
                                 mouseSection.z = 1
                                 moduleField.focus = false

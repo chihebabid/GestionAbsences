@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(GestionAbsences VERSION 0.1 LANGUAGES CXX)
 
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Qml Quick Sql QuickControls2 PrintSupport Svg)
@@ -9,7 +10,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Qml Quick Sql QuickControls2 PrintSupp
 
 set(CMAKE_AUTORCC ON)
 
-qt_standard_project_setup(REQUIRES 6.9)
+qt_standard_project_setup(REQUIRES 6.8)
 
 qt_add_executable(appGestionAbsences
     main.cpp    
@@ -32,9 +33,6 @@ qt_add_qml_module(appGestionAbsences
     SOURCES models/presencemodel.h models/presencemodel.cpp
     SOURCES managers/printermanager.h managers/printermanager.cpp
     SOURCES models/summarytablemodel.h models/summarytablemodel.cpp
-    SOURCES misc/basemodel.h misc/basemodel.cpp
-    SOURCES misc/basemanager.h misc/basemanager.cpp
-    SOURCES misc/globals.h
     SOURCES models/studentmodel.h models/studentmodel.cpp
     SOURCES managers/studentmanager.h managers/studentmanager.cpp
     SOURCES models/studentfilterproxymodel.h models/studentfilterproxymodel.cpp
@@ -68,9 +66,8 @@ target_include_directories(appGestionAbsences PRIVATE
 )
 
 target_link_libraries(appGestionAbsences
-    PRIVATE Qt6::Quick Qt6::Sql Qt6::QuickControls2
+    PRIVATE Qt6::Core Qt6::Quick Qt6::Sql Qt6::QuickControls2 Qt6::PrintSupport Qt6::Svg
 )
-target_link_libraries(appGestionAbsences PRIVATE Qt6::Core Qt6::QuickControls2 Qt6::PrintSupport Qt6::Svg)
 
 
 include(GNUInstallDirs)

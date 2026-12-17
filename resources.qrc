@@ -13,5 +13,7 @@
         <file>qml/MyText.qml</file>
         <file>qml/MySpinBox.qml</file>
         <file>qml/MyTableView.qml</file>
+        <file>qml/MyDialog.qml</file>
+        <file>qml/MyMessageDialog.qml</file>
     </qresource>
 </RCC>

@@ -77,7 +77,7 @@ public:
     int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) override;
     bool remove(int sessionId) override;
     bool reschedule(int sessionId, const QDate &date, const QString &startTime, int duration) override;
-    int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}) override;
+    int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}, bool onlyMarked = false) override;
 };
 
 class SqliteAbsenceRepository : public IAbsenceRepository, protected SqliteRepository {

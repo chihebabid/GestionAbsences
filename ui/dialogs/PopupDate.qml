@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "qrc:/qml/."
 
 Popup {
 
@@ -9,6 +10,15 @@ Popup {
     modal: true
     focus: true
     anchors.centerIn: Overlay.overlay
+    padding: 12
+
+    // Même style que l'interface principale
+    background: Rectangle {
+        color: "#ffffff"
+        radius: 5
+        border.color: "#0078d4"
+        border.width: 2
+    }
 
     property date selectedDate: new Date()
     property int currentMonth: selectedDate.getMonth()
@@ -22,7 +32,9 @@ Popup {
             Layout.alignment: Qt.AlignHCenter
             spacing: 10
 
-            Button {
+            MyButton {
+                implicitWidth: 40
+                implicitHeight: 34
                 text: "<"
                 onClicked: {
                     if (calendarPopup.currentMonth === 0) {
@@ -46,9 +58,13 @@ Popup {
                     return date.toLocaleDateString(locale, "MMMM yyyy")
                 }
                 font.bold: true
+                font.pixelSize: 15
+                color: "#0078d4"
                 Layout.alignment: Qt.AlignHCenter
             }
-            Button {
+            MyButton {
+                implicitWidth: 40
+                implicitHeight: 34
                 text: ">"
                 onClicked: {
                     if (calendarPopup.currentMonth === 11) {
@@ -84,23 +100,30 @@ Popup {
             }
 
             delegate: Rectangle {
+                id: dayCell
                 width: 40
                 height: 40
-                color: model.date.getDate() === calendarPopup.selectedDate.getDate()
+                radius: 5
+                readonly property bool isSelected: model.date.getDate() === calendarPopup.selectedDate.getDate()
                        && model.date.getMonth() === calendarPopup.selectedDate.getMonth()
                        && model.date.getFullYear() === calendarPopup.selectedDate.getFullYear()
-                       ? "#87ceeb" : "transparent"
-                border.color: "#ccc"
+                color: isSelected ? "#0078d4" : (dayMouse.containsMouse ? "#e5f1fb" : "transparent")
+                border.color: isSelected || dayMouse.containsMouse ? "#0078d4" : "#d0d0d0"
                 border.width: 1
 
                 Text {
                     anchors.centerIn: parent
                     text: model.day
+                    // Jours des mois voisins atténués
+                    color: dayCell.isSelected ? "#ffffff" : (model.month === grid.month ? "#0078d4" : "#a0a0a0")
+                    font.pixelSize: 14
                     font.bold: model.date.getDay() === 0  // Mettre en gras le dimanche
                 }
 
                 MouseArea {
+                    id: dayMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     onClicked: grid.clicked(model.date)
                 }
             }

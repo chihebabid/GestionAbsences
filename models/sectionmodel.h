@@ -10,6 +10,8 @@
 class SectionModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
+    // Nombre d'éléments sélectionnés (active le bouton Supprimer)
+    Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectedCountChanged)
 public:
     enum Roles {
         ValeurRole = Qt::UserRole + 1,
@@ -30,11 +32,13 @@ public:
     Q_INVOKABLE void updateSection(int index, const QString &nouveauNom);
     Q_INVOKABLE void deleteSelected();
     Q_INVOKABLE void clearSelection();
+    int selectedCount() const;
     Q_INVOKABLE int getSectionId(int indexModel) const;
 public slots:
     void loadSections();
 signals:
     void errorOccurred(const QString &message);
+    void selectedCountChanged();
 private:
     QList<Section> m_sections;
 };

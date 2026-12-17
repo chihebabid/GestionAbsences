@@ -296,13 +296,19 @@ QList<StudentRecord> SqliteStudentRepository::findByModule(int moduleId) {
     return students;
 }
 
+// Texte vide et non NULL : une QString nulle (champ absent) serait enregistrée comme NULL,
+// refusée par les colonnes NOT NULL (ex. e-mail non renseigné)
+static QString notNull(const QString &value) {
+    return value.isNull() ? QString{""} : value;
+}
+
 bool SqliteStudentRepository::insert(const StudentRecord &student, int sectionId) {
     QSqlQuery query;
     query.prepare("INSERT INTO etudiant (inscri,nom,prenom,mail,section_id) VALUES (?,?,?,?,?)");
-    query.addBindValue(student.inscri);
-    query.addBindValue(student.lastName);
-    query.addBindValue(student.firstName);
-    query.addBindValue(student.mail);
+    query.addBindValue(notNull(student.inscri));
+    query.addBindValue(notNull(student.lastName));
+    query.addBindValue(notNull(student.firstName));
+    query.addBindValue(notNull(student.mail));
     query.addBindValue(sectionId);
     return exec(query, "Erreur insert étudiant:");
 }
@@ -317,7 +323,7 @@ bool SqliteStudentRepository::update(int studentId, StudentField field, const QS
     }
     QSqlQuery query;
     query.prepare(QString("UPDATE etudiant SET %1 = ? WHERE id = ?").arg(fieldName));
-    query.addBindValue(value);
+    query.addBindValue(notNull(value));
     query.addBindValue(studentId);
     return exec(query, "Erreur update étudiant:");
 }
@@ -430,12 +436,14 @@ bool SqliteSessionRepository::remove(int sessionId) {
     return exec(query, "Erreur suppression séance:");
 }
 
-int SqliteSessionRepository::count(int moduleId, const QList<int> &typeIds, const QDate &until) {
+int SqliteSessionRepository::count(int moduleId, const QList<int> &typeIds, const QDate &until, bool onlyMarked) {
     if (typeIds.isEmpty())
         return 0;
     QString request {"SELECT COUNT(*) FROM seance WHERE module_id = ?"};
     if (until.isValid())
         request += " AND date <= ?";
+    if (onlyMarked)
+        request += " AND EXISTS (SELECT 1 FROM absence a WHERE a.seance_id = seance.id AND a.presence_id <> ?)";
     request += typeFilter("type_id", typeIds);
 
     QSqlQuery query;
@@ -443,6 +451,8 @@ int SqliteSessionRepository::count(int moduleId, const QList<int> &typeIds, cons
     query.addBindValue(moduleId);
     if (until.isValid())
         query.addBindValue(until.toString(c_dateFormat));
+    if (onlyMarked)
+        query.addBindValue(PresenceId::Unmarked);
     bindTypeIds(query, typeIds);
     if (exec(query, "Erreur requête séances :") && query.next())
         return query.value(0).toInt();

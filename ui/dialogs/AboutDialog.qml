@@ -1,15 +1,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "qrc:/qml/."
 
-Dialog {
+MyDialog {
     id: aboutDialog
     title: "À propos de Gestion des Absences"
-    modal: true
-    //standardButtons: Dialog.Ok
-    anchors.centerIn: parent
+    cancelable: false
     width: 400
-    height: 300
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
@@ -26,6 +24,7 @@ Dialog {
         // Application Name
         Label {
             text: "Gestion des Absences"
+            color: "#0078d4"
             font.pixelSize: 18
             font.bold: true
             Layout.alignment: Qt.AlignHCenter
@@ -64,24 +63,4 @@ Dialog {
             Layout.fillHeight: true
         }
     }
-
-    // Customize dialog appearance
-    background: Rectangle {
-           color: root.palette.window // Reference the main window's palette
-           border.color: palette.mid
-           border.width: 1
-           radius: 5
-       }
-    footer: DialogButtonBox {
-            Button {
-                text: qsTr("OK")
-                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-                onClicked: {
-                    //aboutDialogLoader.active = false
-                    aboutDialog.close()
-                }
-            }
-        }
-
 }
-

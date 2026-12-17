@@ -55,14 +55,14 @@ Rectangle {
     }
 
     // Détail des absences d'un étudiant, avec justification
-    Dialog {
+    MyDialog {
         id: detailDialog
         title: "Absences de " + studentName
-        anchors.centerIn: parent
-        width: Math.min(syntheseInterface.width - 40, 760)
-        height: Math.min(syntheseInterface.height - 40, 480)
-        modal: true
-        standardButtons: Dialog.Close
+        // Dimensions selon la fenêtre (la page peut être de taille nulle si elle est masquée)
+        width: Math.min((Overlay.overlay ? Overlay.overlay.width : 800) - 40, 760)
+        height: Math.min((Overlay.overlay ? Overlay.overlay.height : 600) - 40, 480)
+        cancelable: false
+        acceptText: "Fermer"
         property int sourceRow: -1
         property string studentName: ""
 
@@ -116,16 +116,21 @@ Rectangle {
                         // Absent <-> Justifié (sans effet sur un retard)
                         CheckBox {
                             text: "Justifiée"
-                            visible: modelData.presenceId !== 4
+                            // Masquée sans libérer sa place : colonnes alignées d'une ligne à l'autre
+                            opacity: modelData.presenceId !== 4 ? 1 : 0
+                            enabled: modelData.presenceId !== 4
                             checked: modelData.presenceId === 5
                             onToggled: {
                                 if (summaryTableModel.setAbsenceJustified(modelData.absenceId, checked))
                                     detailList.model = summaryTableModel.absenceDetails(detailDialog.sourceRow)
                             }
                         }
-                        TextField {
+                        MyTextField {
                             Layout.fillWidth: true
-                            placeholderText: "Justification (ex. certificat médical)"
+                            topPadding: 6
+                            bottomPadding: 6
+                            // Pas d'étiquette flottante (ligne compacte) : indication seulement si le champ est vide
+                            placeholderText: text === "" && !activeFocus ? "Justification (ex. certificat médical)" : ""
                             text: modelData.note
                             onEditingFinished: {
                                 if (text !== modelData.note)
@@ -194,6 +199,10 @@ Rectangle {
                             lModulesSynthese.currentIndex)
                     courseTypeModelSynthese.loadCourseTypesForModule(moduleId)
                     sendTypesCours(moduleId)
+                } else {
+                    // Aucun module (section ou semestre sans module) : vider la synthèse
+                    courseTypeModelSynthese.loadCourseTypesForModule(-1)
+                    summaryTableModel.loadAbsencesListForModule(-1, [])
                 }
             }
 
@@ -226,6 +235,7 @@ Rectangle {
 
                     MyComboBox {
                         id: lSectionsSynthese
+                        selectFirst: true
                         Layout.fillWidth: true
                         Layout.horizontalStretchFactor: 1
                         textRole: "name"
@@ -233,10 +243,10 @@ Rectangle {
                         onCurrentIndexChanged: {
                             groupSemestreSynthese.updateListeModule()
                             Qt.callLater(() => {
-                                             if (lModulesSynthese.count > 0) {
+                                             if (lModulesSynthese.count > 0)
                                                  lModulesSynthese.currentIndex = 0 // facultatif
-                                                 groupSemestreSynthese.updateListeSeance()
-                                             }
+                                             // Section sans module : synthèse vidée
+                                             groupSemestreSynthese.updateListeSeance()
                                          })
                         }
                     }
@@ -247,6 +257,7 @@ Rectangle {
 
                     MyComboBox {
                         id: lModulesSynthese
+                        selectFirst: true
                         Layout.fillWidth: true
                         Layout.horizontalStretchFactor: 2
                         textRole: "name"
@@ -281,6 +292,9 @@ Rectangle {
                                 checked: model.hasSessions
                                 onCheckedChanged: {
                                     console.log("Type selected:", text, "ID:", typeId, "State:", checked)
+                                    // Aucun module sélectionné : rien à recalculer
+                                    if (lModulesSynthese.currentIndex < 0)
+                                        return
                                     let moduleId = lModulesSynthese.model.getId(
                                             lModulesSynthese.currentIndex)
                                     groupSemestreSynthese.sendTypesCours(moduleId)
@@ -317,6 +331,18 @@ Rectangle {
                         text: summaryTableModel ? qsTr("Nombre de séances : ")
                                                    + summaryTableModel.nbSessions + " / "
                                                    + summaryTableModel.nbTotalSessions : ""
+                        ToolTip.visible: nbSessionsHover.hovered
+                        ToolTip.text: "Séances effectuées (passées et pointées) / séances planifiées"
+                        HoverHandler { id: nbSessionsHover }
+                    }
+
+                    // Séances passées sans appel : non comptées, à pointer depuis l'Accueil
+                    Text {
+                        visible: summaryTableModel.nbUnmarkedSessions > 0
+                        text: "⚠ " + summaryTableModel.nbUnmarkedSessions + " séance(s) passée(s) non pointée(s)"
+                        color: "#ef6c00"
+                        font.pixelSize: 14
+                        font.bold: true
                     }
 
                     MyTextField {
@@ -382,13 +408,14 @@ Rectangle {
                     MyButton {
                         id: btnExporterCsv
                         text: "Exporter CSV"
+                        enabled: lModulesSynthese.currentIndex >= 0
                         onClicked: printerManage.startPrinting("csv")
                     }
 
                     MyButton {
                         id: btnImprimerSynthese
                         text: "Imprimer"
-                        enabled: true
+                        enabled: lModulesSynthese.currentIndex >= 0
                         onClicked: {
                             printerManage.startPrinting("synthese")
                         }

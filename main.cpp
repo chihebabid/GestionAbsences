@@ -38,14 +38,14 @@ int main(int argc, char *argv[])
     // Détermine le dossier de données (QStandardPaths::AppDataLocation)
     QCoreApplication::setOrganizationName("EnhanceTech");
     QCoreApplication::setApplicationName("GestionAbsences");
-    QQuickStyle::setStyle("Fusion");
+    // Style Material pour tous les contrôles (onglets, cases à cocher, menus, boîtes de dialogue)
+    QQuickStyle::setStyle("Material");
 
     // Choix du SGBD : pour en changer, fournir une autre implémentation de IDataStore
     dal::setDataStore(std::make_unique<SqliteDataStore>());
 
     AbsenceDatabaseManager dbManager;    
     SectionModel sectionModel;
-    SectionModel wSectionModel;    
     CourseTypeModel courseTypeModel;
     SessionModel sessionModel;
     AbsenceModel absenceModel{nullptr,&sessionModel};
@@ -59,7 +59,6 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
 
     engine.rootContext()->setContextProperty("databaseManager", &dbManager);
-    engine.rootContext()->setContextProperty("wSectionModel", &wSectionModel);
     engine.rootContext()->setContextProperty("sectionModel", &sectionModel);              
     engine.rootContext()->setContextProperty("courseTypeModel", &courseTypeModel);
     engine.rootContext()->setContextProperty("sessionModel", &sessionModel);

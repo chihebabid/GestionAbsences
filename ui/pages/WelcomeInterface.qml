@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import com.enhancetech.absences
 import "qrc:/qml/."
 import "../components"
@@ -43,17 +42,46 @@ Rectangle {
         id: calendarPopup
     }
 
-    MessageDialog {
+    MyMessageDialog {
         id: confirmDeleteSession
+        acceptText: "Supprimer"
         title: "Supprimer la séance"
         text: "Supprimer la séance sélectionnée ?"
         informativeText: "Les présences saisies pour cette séance seront également supprimées."
-        buttons: MessageDialog.Ok | MessageDialog.Cancel
         onAccepted: {
             if (sessionModel.removeSession(listeSeances.currentIndex)) {
                 deselectSession()
             }
         }
+    }
+
+    // Créneau déjà occupé pour la section : confirmation avant de planifier ou reprogrammer
+    MyMessageDialog {
+        id: confirmConflict
+        title: "Créneau déjà occupé"
+        text: "La section a déjà cours sur ce créneau :"
+        acceptText: "Planifier quand même"
+        // Action à exécuter si l'utilisateur confirme
+        property var action: null
+        onAccepted: {
+            if (action)
+                action()
+            action = null
+        }
+        onRejected: action = null
+    }
+
+    // Exécute action, après confirmation si des séances de la section chevauchent le créneau
+    function checkConflicts(conflicts, action) {
+        if (conflicts.length === 0) {
+            action()
+            return
+        }
+        let shown = conflicts.slice(0, 8)
+        confirmConflict.informativeText = shown.join("\n")
+                + (conflicts.length > shown.length ? "\n… et " + (conflicts.length - shown.length) + " autre(s)" : "")
+        confirmConflict.action = action
+        confirmConflict.open()
     }
 
     // Après rechargement des séances, l'indice courant ne désigne plus la même séance
@@ -103,12 +131,10 @@ Rectangle {
     }
 
     // Reprogrammer la séance sélectionnée
-    Dialog {
+    MyDialog {
         id: editSessionDialog
         title: "Reprogrammer la séance"
-        anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        acceptText: "Enregistrer"
 
         function load() {
             let info = sessionModel.sessionInfo(listeSeances.currentIndex)
@@ -156,11 +182,19 @@ Rectangle {
             let h = Math.floor(editStart.value / 60)
             let m = editStart.value % 60
             let start = Qt.formatTime(new Date(0, 0, 0, h, m), "hh:mm")
-            if (sessionModel.rescheduleSession(listeSeances.currentIndex, editDate.text, start, editDuration.value)) {
-                selectSession(sessionId)
-            } else {
-                databaseManager.reportError("Impossible de reprogrammer la séance : vérifiez la date (jj/mm/aaaa).")
-            }
+            let index = listeSeances.currentIndex
+            let date = editDate.text
+            let duration = editDuration.value
+            let moduleId = wModules.currentIndex >= 0 ? moduleModel.getId(wModules.currentIndex) : -1
+            let conflicts = moduleId >= 0
+                    ? sessionPlanner.findConflicts(moduleId, date, start, duration, 1, sessionId) : []
+            checkConflicts(conflicts, () => {
+                if (sessionModel.rescheduleSession(index, date, start, duration)) {
+                    selectSession(sessionId)
+                } else {
+                    databaseManager.reportError("Impossible de reprogrammer la séance : vérifiez la date (jj/mm/aaaa).")
+                }
+            })
         }
     }
 
@@ -218,6 +252,7 @@ Rectangle {
 
                 MyComboBox {
                     id: wLSections
+                    selectFirst: true
                     Layout.fillWidth: true
                     textRole: "name"
                     model: sectionModel
@@ -247,6 +282,7 @@ Rectangle {
 
                     MyComboBox {
                         id: wModules
+                        selectFirst: true
                         Layout.fillWidth: true
                         textRole: "name"
                         model: moduleModel
@@ -262,6 +298,7 @@ Rectangle {
 
                     MyComboBox {
                         id: courseTypeCombo
+                        selectFirst: true
                         Layout.preferredWidth: 120
                         textRole: "name"
                         model: courseTypeModel
@@ -419,17 +456,21 @@ Rectangle {
 
                                 let duree = dureeSpin.value
                                 let weeks = chkRepeat.checked ? repeatWeeks.value : 1
-                                let sessionId = sessionPlanner.addSession(idModule,
-                                                                          idCourseType, date,
-                                                                          heureDebut, duree, weeks)
-                                listeSeances.model.loadSessions()
-                                if (sessionId >= 0) {
-                                    selectSession(sessionId)
-                                    console.log("Planification réussie...")
-                                } else {
-                                    deselectSession()
-                                    databaseManager.reportError("La séance n'a pas pu être planifiée.")
-                                }
+                                let conflicts = sessionPlanner.findConflicts(idModule, date,
+                                                                             heureDebut, duree, weeks)
+                                checkConflicts(conflicts, () => {
+                                    let sessionId = sessionPlanner.addSession(idModule,
+                                                                              idCourseType, date,
+                                                                              heureDebut, duree, weeks)
+                                    listeSeances.model.loadSessions()
+                                    if (sessionId >= 0) {
+                                        selectSession(sessionId)
+                                        console.log("Planification réussie...")
+                                    } else {
+                                        deselectSession()
+                                        databaseManager.reportError("La séance n'a pas pu être planifiée.")
+                                    }
+                                })
                             }
                         }
                     }

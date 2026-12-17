@@ -2,11 +2,44 @@
 #include "studentmodel.h"
 #include "datastore.h"
 #include <QFile>
+#include <QSet>
+#include <QTextStream>
 #include <QUrl>
 
 StudentManager::StudentManager(QObject *parent)
-    : BaseManager{new StudentModel{parent},parent}
+    : QObject{parent}, m_model{new StudentModel{this}}
 {}
+
+QStringList StudentManager::parseCsvLine(const QString &line, QChar separator) {
+    QStringList fields;
+    QString field;
+    bool quoted {false};
+    for (int i {}; i < line.size(); ++i) {
+        const QChar c {line[i]};
+        if (quoted) {
+            if (c == '"') {
+                // "" : guillemet littéral ; " seul : fin du champ entre guillemets
+                if (i + 1 < line.size() && line[i + 1] == '"') {
+                    field += '"';
+                    ++i;
+                } else {
+                    quoted = false;
+                }
+            } else {
+                field += c;
+            }
+        } else if (c == '"') {
+            quoted = true;
+        } else if (c == separator) {
+            fields << field.trimmed();
+            field.clear();
+        } else {
+            field += c;
+        }
+    }
+    fields << field.trimmed();
+    return fields;
+}
 
 
 void StudentManager::fetchForSection(const int id_section) {
@@ -16,30 +49,12 @@ void StudentManager::fetchForSection(const int id_section) {
         emit sError(QString{"Base de données non ouverte !"});
         return;
     }
-    //beginResetModel();
-    //m_data.clear();
-    std::vector<std::shared_ptr<base_struct_t>> students;
     const auto records {store.students().findBySection(id_section)};
     if (!store.lastError().isEmpty()) {
         emit sError(store.lastError());
         return;
     }
-
-    for (const StudentRecord &r : records) {
-        Student e;
-        e.id = r.id;
-        e.inscri = r.inscri;
-        e.name = r.lastName;
-        e.firstName = r.firstName;
-        e.mail = r.mail;
-        e.sectionId=id_section;
-        students.emplace_back(std::make_shared<Student>(e));
-    }
-    m_model->set(students);
-}
-
-void StudentManager::fetch() {
-
+    m_model->setStudents(records);
 }
 
 void StudentManager::importCSV(const QUrl &url,const int sectionId) {
@@ -56,12 +71,17 @@ void StudentManager::importCSV(const QUrl &url,const int sectionId) {
     // Séparateur détecté sur l'entête : ";" (Excel en français) ou ","
     QChar separateur {','};
     int nbLignes {};
+    int numeroLigne {};
+    // Ligne en cause si l'import échoue
+    QString erreur;
+    QSet<QString> inscrisDuFichier;
     auto &store {dal::dataStore()};
 
     // Tout le fichier est importé, ou rien en cas d'erreur
     const bool ok {store.transaction([&]() {
     while (!flux.atEnd()) {
         QString ligne = flux.readLine().trimmed();
+        ++numeroLigne;
         if (ligne.isEmpty())
             continue;
 
@@ -71,24 +91,35 @@ void StudentManager::importCSV(const QUrl &url,const int sectionId) {
             continue;
         }
 
-        // Champs vides conservés (ex. e-mail absent) ; guillemets éventuels retirés
-        QStringList champs = ligne.split(separateur, Qt::KeepEmptyParts);
-        for (QString &champ : champs) {
-            champ = champ.trimmed();
-            if (champ.size() >= 2 && champ.startsWith('"') && champ.endsWith('"'))
-                champ = champ.mid(1, champ.size() - 2).replace("\"\"", "\"");
-        }
-        if (champs.size() < 3 || champs[0].isEmpty() || champs[1].isEmpty())
+        // Champs vides conservés (ex. e-mail absent)
+        const QStringList champs {parseCsvLine(ligne, separateur)};
+        // Ligne sans contenu (ex. ";;;" laissé par Excel)
+        if (champs.join(QString{}).trimmed().isEmpty())
             continue;
+        if (champs.size() < 3 || champs[0].isEmpty() || champs[1].isEmpty()) {
+            erreur = QString("Ligne %1 : au moins trois colonnes attendues (inscription, nom, prénom), "
+                             "le numéro d'inscription et le nom étant obligatoires.").arg(numeroLigne);
+            return false;
+        }
 
         StudentRecord e;
         e.inscri = champs[0];
         e.lastName = champs[1];
         e.firstName = champs[2];
         e.mail = champs.value(3);
+        if (inscrisDuFichier.contains(e.inscri)) {
+            erreur = QString("Ligne %1 : le numéro d'inscription %2 figure plusieurs fois dans le fichier.")
+                         .arg(numeroLigne).arg(e.inscri);
+            return false;
+        }
+        inscrisDuFichier.insert(e.inscri);
         ++nbLignes;
         // Enregistrement de l'étudiant
         if (!store.students().insert(e, sectionId)) {
+            erreur = store.lastError().contains("UNIQUE", Qt::CaseInsensitive)
+                ? QString("Ligne %1 : le numéro d'inscription %2 est déjà utilisé par un étudiant de la base.")
+                      .arg(numeroLigne).arg(e.inscri)
+                : QString("Ligne %1 (n° d'inscription %2) : %3").arg(numeroLigne).arg(e.inscri, store.lastError());
             return false;
         }
 
@@ -98,8 +129,8 @@ void StudentManager::importCSV(const QUrl &url,const int sectionId) {
 
     fichier.close();
     if (!ok) {
-        qWarning() << "Import CSV annulé :" << store.lastError();
-        emit sError("Import annulé (aucun étudiant ajouté) : " + store.lastError());
+        qWarning() << "Import CSV annulé :" << erreur << store.lastError();
+        emit sError("Import annulé, aucun étudiant ajouté.\n\n" + (erreur.isEmpty() ? store.lastError() : erreur));
     } else if (nbLignes == 0) {
         emit sError("Aucun étudiant trouvé dans le fichier (colonnes attendues : inscription, nom, prénom, e-mail).");
     }

@@ -96,7 +96,8 @@ public:
     // Reprogramme la séance (date, heure de début, durée)
     virtual bool reschedule(int sessionId, const QDate &date, const QString &startTime, int duration) = 0;
     // Nombre de séances du module pour les types donnés (jusqu'à until si valide)
-    virtual int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}) = 0;
+    // onlyMarked : seules les séances dont l'appel a été fait (au moins une présence saisie)
+    virtual int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}, bool onlyMarked = false) = 0;
 };
 
 class IAbsenceRepository {

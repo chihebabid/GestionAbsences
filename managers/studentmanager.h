@@ -1,24 +1,31 @@
 #ifndef STUDENTMANAGER_H
 #define STUDENTMANAGER_H
 
-#include "basemanager.h"
 #include "studentmodel.h"
-class StudentManager : public BaseManager
+#include <QObject>
+
+class StudentManager : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(StudentModel* mModel READ mModel CONSTANT)
 public:
     explicit StudentManager(QObject *parent = nullptr);
     Q_INVOKABLE void fetchForSection(const int id_section);
-    Q_INVOKABLE void fetch() override;
     StudentModel* mModel() const {
-        return static_cast<StudentModel*>(m_model);
+        return m_model;
     }
     Q_INVOKABLE void deleteSelected();
     Q_INVOKABLE void importCSV(const QUrl &,const int sectionId);
     Q_INVOKABLE bool addStudent(const int sectionId, const QString &inscri, const QString &nom,
                                 const QString &prenom, const QString &mail);
     Q_INVOKABLE void updateStudent(int studentId, int column, const QVariant& value);
+    // Champs d'une ligne CSV : séparateur entre guillemets conservé, "" pour un guillemet
+    static QStringList parseCsvLine(const QString &line, QChar separator);
+signals:
+    void sError(const QString &error);
+    void sDeleted();
+private:
+    StudentModel *m_model;
 };
 
 #endif // STUDENTMANAGER_H

@@ -301,8 +301,10 @@ void PrinterManager::imprimerSynthese() {
                                                                                                                         (model->nbTotalSessions()), " séance(s) planifiée(s)");
         y += lineHeight;
         m_painter.setFont(normalFont);
-        m_painter.drawText(marginLeft + 70, y + normalMetrics.ascent(),
-                           "J : absences justifiées, non comptées dans le pourcentage");
+        QString legende {"J : absences justifiées, non comptées dans le pourcentage"};
+        if (model->nbUnmarkedSessions() > 0)
+            legende += QString(" ; %1 séance(s) passée(s) non pointée(s), non comptée(s)").arg(model->nbUnmarkedSessions());
+        m_painter.drawText(marginLeft + 70, y + normalMetrics.ascent(), legende);
         y += lineHeight;
 
 
@@ -402,7 +404,8 @@ void PrinterManager::exporterSyntheseCsv() {
     const am::Info_t info {model->getCurrentInfo()};
     out << "Section;" << champ(info.section) << "\n"
         << "Module;" << champ(info.module) << " (" << model->getCourseTypeList() << ")\n"
-        << "Séances effectuées;" << model->nbSessions() << ";Séances planifiées;" << model->nbTotalSessions() << "\n\n";
+        << "Séances effectuées;" << model->nbSessions() << ";Séances planifiées;" << model->nbTotalSessions()
+        << ";Séances passées non pointées;" << model->nbUnmarkedSessions() << "\n\n";
     out << "N° Inscription;Nom;Prénom;E-mail;Absences;Absences justifiées;% des absences\n";
     for (const auto &e : model->getStudentList()) {
         out << champ(e.inscri) << ';' << champ(e.lastName) << ';' << champ(e.firstName) << ';'

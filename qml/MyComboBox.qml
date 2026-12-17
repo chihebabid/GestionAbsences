@@ -1,10 +1,30 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 
+import QtQuick.Controls.Material
 ComboBox {
     id: control
     font.pixelSize: 14
+
+    // Sélectionner le premier élément dès que la liste se remplit ou est rechargée
+    // (ComboBox reste sur -1 quand son modèle, vide à la création, est chargé ensuite)
+    property bool selectFirst: false
+
+    function selectFirstIfNone() {
+        if (selectFirst && currentIndex < 0 && count > 0)
+            currentIndex = 0
+    }
+
+    onCountChanged: selectFirstIfNone()
+
+    // Modèle rechargé sans changement du nombre d'éléments
+    Connections {
+        target: control.selectFirst ? control.model : null
+        ignoreUnknownSignals: true
+        function onModelReset() {
+            Qt.callLater(control.selectFirstIfNone)
+        }
+    }
     leftPadding: 12
     rightPadding: 12
     topPadding: 9

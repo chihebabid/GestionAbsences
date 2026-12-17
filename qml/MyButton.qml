@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 
+import QtQuick.Controls.Material
 Button {
     font.pixelSize: 14
     leftPadding: 12

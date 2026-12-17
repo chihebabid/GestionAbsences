@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Dialogs
 import "qrc:/qml/."
 import "../components"
 
@@ -10,13 +10,13 @@ Rectangle {
     visible: true
     color: "transparent"
 
-    MessageDialog {
+    MyMessageDialog {
         id: confirmDeleteSections
+        acceptText: "Supprimer"
         title: "Supprimer les sections"
         text: "Supprimer les sections sélectionnées ?"
         informativeText: "Leurs modules, séances et présences seront également supprimés. "
                          + "Une section contenant des étudiants ne peut pas être supprimée."
-        buttons: MessageDialog.Ok | MessageDialog.Cancel
         onAccepted: sectionModel.deleteSelected()
     }
 
@@ -72,6 +72,7 @@ Rectangle {
 
                     MyButton {
                         text: "Supprimer"
+                        enabled: sectionModel.selectedCount > 0
                         onClicked: {
                             confirmDeleteSections.open()
                         }
@@ -92,7 +93,9 @@ Rectangle {
                     clip: true
                     // Molette et pavé tactile actifs ; le glisser à la souris reste réservé aux clics
                     interactive: true
-                    acceptedButtons: Qt.NoButton
+                    // Molette seule, pas de défilement au glisser (acceptedButtons : Qt 6.9 et plus ;
+                    // avec Qt 6.8, la liste défile aussi au glisser)
+                    Component.onCompleted: if ("acceptedButtons" in this) acceptedButtons = Qt.NoButton
                     boundsBehavior: Flickable.StopAtBounds
                     model: sectionModel
                     ScrollBar.vertical: ScrollBar {
@@ -111,8 +114,25 @@ Rectangle {
                             anchors.margins: 2
                             text: valeur
                             focus: false
+                            property bool cancelled: false
+
+                            // La saisie rompt la liaison : la rétablir sur la valeur du modèle
+                            // (nouveau nom si le renommage a réussi, ancien sinon)
+                            function restoreBinding() {
+                                text = Qt.binding(() => valeur)
+                            }
+
+                            Keys.onEscapePressed: {
+                                cancelled = true
+                                sectionField.focus = false   // déclenche onEditingFinished
+                            }
+
                             onEditingFinished: {
-                                sectionModel.updateSection(index, text)
+                                // Échap : abandon ; valeur inchangée : rien à enregistrer
+                                if (!cancelled && text !== valeur)
+                                    sectionModel.updateSection(index, text)
+                                cancelled = false
+                                restoreBinding()
                                 sectionField.z = 0
                                 mouseSection.z = 1
                                 sectionField.focus = false

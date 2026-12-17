@@ -59,9 +59,12 @@ void SummaryTableModel::loadAbsencesListForModule(const int idModule, const QVar
     beginResetModel();
     m_data.clear();
     m_types_course.clear();
-    if (typeIds.isEmpty()) {
+    // Pas d'informations d'un module consulté précédemment (impression, export)
+    m_info = {};
+    if (typeIds.isEmpty() || idModule < 0) {
         setNbSessions(0);
         setNbTotalSessions(0);
+        m_nb_unmarked_sessions = 0;
         endResetModel();
         return;
     }
@@ -73,7 +76,10 @@ void SummaryTableModel::loadAbsencesListForModule(const int idModule, const QVar
     // Fill m_types_course
     m_types_course = store.courseTypes().findLabels(types).join(", ");
 
-    setNbSessions(store.sessions().count(idModule, types, today));
+    // Effectuées : passées et pointées. Les séances passées sans appel fausseraient le pourcentage
+    const int past {store.sessions().count(idModule, types, today)};
+    setNbSessions(store.sessions().count(idModule, types, today, true));
+    m_nb_unmarked_sessions = past - nbSessions();
     setNbTotalSessions(store.sessions().count(idModule, types));
 
     // Absences par étudiant (une seule requête)
@@ -96,6 +102,10 @@ int SummaryTableModel::nbSessions() const {
 
 void SummaryTableModel::setNbTotalSessions(const int nb) {
     m_nb_total_sessions = nb;
+}
+
+int SummaryTableModel::nbUnmarkedSessions() const {
+    return m_nb_unmarked_sessions;
 }
 
 int SummaryTableModel::nbTotalSessions() const {

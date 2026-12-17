@@ -188,7 +188,18 @@ bool SqliteConnection::open(const QString &name) {
     m_db.setDatabaseName(name);
     if (!m_db.open()) {
         qWarning() << "Erreur d'ouverture de la base :" << m_db.lastError().text();
+        close();
         return false;
+    }
+    // SQLite n'accède au fichier qu'à la première requête : vérifier qu'il s'agit bien d'une base
+    {
+        QSqlQuery check;
+        if (!check.exec("SELECT COUNT(*) FROM sqlite_master")) {
+            qWarning() << "Fichier illisible ou qui n'est pas une base SQLite :" << name << check.lastError().text();
+            check.finish();
+            close();
+            return false;
+        }
     }
     // SQLite n'applique les clés étrangères que si elles sont activées pour la connexion
     QSqlQuery query;

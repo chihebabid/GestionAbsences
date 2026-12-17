@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 
+import QtQuick.Controls.Material
 TableView {
     clip: true
     interactive: true

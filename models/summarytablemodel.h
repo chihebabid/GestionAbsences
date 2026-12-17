@@ -15,6 +15,8 @@ class SummaryTableModel : public QAbstractTableModel
 
     Q_PROPERTY(int nbSessions READ nbSessions WRITE setNbSessions NOTIFY nbSessionsChanged)
     Q_PROPERTY(int nbTotalSessions READ nbTotalSessions WRITE setNbTotalSessions NOTIFY nbSessionsChanged)
+    // Séances passées dont l'appel n'a pas été fait (non comptées comme effectuées)
+    Q_PROPERTY(int nbUnmarkedSessions READ nbUnmarkedSessions NOTIFY nbSessionsChanged)
 public:
     explicit SummaryTableModel(QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
@@ -26,6 +28,7 @@ public:
     int nbSessions() const;
     void setNbTotalSessions(const int);
     int nbTotalSessions() const;
+    int nbUnmarkedSessions() const;
     // Pourcentage d'absences sur les séances effectuées (0 si aucune séance)
     double absencePercentage(const int nbAbsences) const;
     am::Info_t getCurrentInfo() const;
@@ -52,6 +55,7 @@ private:
     QVariantList m_type_ids;
     Q_OBJECT_BINDABLE_PROPERTY_WITH_ARGS(SummaryTableModel,int,m_nb_sessions,0,&SummaryTableModel::nbSessionsChanged)
     Q_OBJECT_BINDABLE_PROPERTY_WITH_ARGS(SummaryTableModel,int,m_nb_total_sessions,0,&SummaryTableModel::nbSessionsChanged)
+    Q_OBJECT_BINDABLE_PROPERTY_WITH_ARGS(SummaryTableModel,int,m_nb_unmarked_sessions,0,&SummaryTableModel::nbSessionsChanged)
 
 };
 

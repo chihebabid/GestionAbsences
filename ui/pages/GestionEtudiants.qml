@@ -39,17 +39,28 @@ Rectangle {
 
     // Appelé par Main.qml à l'affichage de l'onglet
     function refresh() {
-        if (sectionCombo.currentIndex >= 0)
-            studentManager.fetchForSection(sectionModel.getSectionId(sectionCombo.currentIndex))
+        loadStudents()
+    }
+
+    // Étudiants de la section affichée dans la liste (table vide si aucune section)
+    function loadStudents() {
+        studentManager.fetchForSection(sectionModel.getSectionId(sectionCombo.currentIndex))
+    }
+
+    // Sections rechargées (ouverture d'une base) : l'index peut rester inchangé,
+    // onCurrentIndexChanged ne suffit donc pas. Qt.callLater : après la mise à jour de la liste
+    Connections {
+        target: sectionModel
+        function onModelReset() {
+            Qt.callLater(gestionEtudiants.loadStudents)
+        }
     }
 
     // Ajout d'un étudiant sans passer par un fichier CSV
-    Dialog {
+    MyDialog {
         id: addStudentDialog
         title: "Ajouter un étudiant"
-        anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        acceptText: "Ajouter"
 
         function clearFields() {
             fInscri.text = ""
@@ -78,12 +89,12 @@ Rectangle {
         }
     }
 
-    MessageDialog {
+    MyMessageDialog {
         id: confirmDeleteStudents
+        acceptText: "Supprimer"
         title: "Supprimer les étudiants"
         text: "Supprimer les étudiants sélectionnés ?"
         informativeText: "Leurs présences seront également supprimées."
-        buttons: MessageDialog.Ok | MessageDialog.Cancel
         onAccepted: studentManager.deleteSelected()
     }
 
@@ -120,18 +131,12 @@ Rectangle {
 
                     MyComboBox {
                         id: sectionCombo
+                        selectFirst: true
                         Layout.preferredWidth: 250
                         textRole: "name"
                         model: sectionModel
-                        onActivated: {
-                            if (sectionCombo.currentIndex >= 0) {
-                                bImporter.enabled = true;
-                                let sectionIndex = sectionCombo.currentIndex;
-                                console.log("Section id: " + sectionIndex);
-                                let sectionId = sectionModel.getSectionId(sectionIndex);
-                                studentManager.fetchForSection(sectionId);
-                            }
-                        }
+                        // Aussi à l'ouverture de la page (première section sélectionnée d'office)
+                        onCurrentIndexChanged: gestionEtudiants.loadStudents()
                     }
 
                     MyTextField {
@@ -153,7 +158,7 @@ Rectangle {
                     MyButton {
                         id: bImporter
                         text: "Importer"
-                        enabled: false
+                        enabled: sectionCombo.currentIndex >= 0
                         onClicked: {
                             fileDialog.open();
                         }
@@ -162,6 +167,7 @@ Rectangle {
                     MyButton {
                         id: bSupprimer
                         text: "Supprimer"
+                        enabled: studentManager.mModel.selectedCount > 0
                         onClicked: {
                             confirmDeleteStudents.open();
                         }
@@ -224,7 +230,9 @@ Rectangle {
                         columnSpacing: myColumnEtudiants.columnSpacing
                         // Molette et pavé tactile actifs ; le glisser à la souris reste réservé aux clics
                         interactive: true
-                        acceptedButtons: Qt.NoButton
+                        // Molette seule, pas de défilement au glisser (acceptedButtons : Qt 6.9 et plus ;
+                        // avec Qt 6.8, la liste défile aussi au glisser)
+                        Component.onCompleted: if ("acceptedButtons" in this) acceptedButtons = Qt.NoButton
                         delegate: Rectangle {
                             implicitHeight: 40
                             border.color: "#d0d0d0"
@@ -267,8 +275,10 @@ Rectangle {
                                 onEditingFinished: {
                                     // Échap : abandon ; valeur inchangée : rien à enregistrer
                                     if (!cancelled && text !== modelValue) {
+                                        // -1 : la ligne n'existe plus (filtre modifié pendant la saisie)
                                         let id_student = studentManager.mModel.getStudentId(studentProxy.sourceRow(row));
-                                        studentManager.updateStudent(id_student, column, text);
+                                        if (id_student >= 0)
+                                            studentManager.updateStudent(id_student, column, text);
                                     }
                                     cancelled = false;
                                     // Valeur enregistrée, ou ancienne valeur si la modification a échoué
