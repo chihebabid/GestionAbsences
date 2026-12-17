@@ -1,16 +1,10 @@
 #ifndef MODULEMODEL_H
 #define MODULEMODEL_H
 
+#include "entities.h"
 #include <QAbstractListModel>
-#include <QSqlDatabase>
 #include <QObject>
 #include <QQmlEngine>
-
-struct Module {
-    int id;
-    QString nom;
-    bool selected = false;
-};
 
 class ModuleModel : public QAbstractListModel
 {
@@ -37,8 +31,6 @@ public:
     Q_INVOKABLE int getId(const int index);
 private:
     QList<Module> m_modules;
-    QSqlDatabase db;
-    void openDatabase();
 };
 
 #endif // MODULEMODEL_H

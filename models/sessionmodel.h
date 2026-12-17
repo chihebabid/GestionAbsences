@@ -1,19 +1,10 @@
 #ifndef SESSIONMODEL_H
 #define SESSIONMODEL_H
+#include "entities.h"
 #include <QAbstractListModel>
 #include <QObject>
 #include <QList>
 #include <QQmlEngine>
-
-struct Session {
-    int id;
-    QString section;
-    QString module;
-    QString type;
-    QString start;
-    QString duration;
-    QString date;
-};
 
 class SessionModel : public QAbstractListModel {
     Q_OBJECT

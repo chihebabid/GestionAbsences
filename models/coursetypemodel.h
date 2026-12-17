@@ -1,15 +1,10 @@
 #ifndef COURSETYPEMODEL_H
 #define COURSETYPEMODEL_H
 
+#include "entities.h"
 #include <QAbstractListModel>
 #include <QObject>
 #include <QQmlEngine>
-
-struct CourseType {
-    int id;
-    QString name;
-    bool hasSessions = false;
-};
 
 class CourseTypeModel : public QAbstractListModel
 {

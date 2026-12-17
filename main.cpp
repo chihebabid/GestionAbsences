@@ -14,12 +14,11 @@
 #include "printermanager.h"
 
 #include "summarytablemodel.h"
+#include "datastore.h"
+#include "sqlitedatastore.h"
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
-#include <QSqlDatabase>
-#include <QSqlQuery>
-#include <QSqlError>
 #include <QFile>
 #include <QtQuickControls2/QQuickStyle>
 #include <QApplication>
@@ -39,6 +38,10 @@ int main(int argc, char *argv[])
     }*/
     QApplication app(argc, argv);
     QQuickStyle::setStyle("Fusion");
+
+    // Choix du SGBD : pour en changer, fournir une autre implémentation de IDataStore
+    dal::setDataStore(std::make_unique<SqliteDataStore>());
+
     QQmlApplicationEngine engine;
 
     AbsenceDatabaseManager dbManager;    

@@ -1,7 +1,5 @@
 #ifndef MANAGESELECTEDSECTIONMODULE_H
 #define MANAGESELECTEDSECTIONMODULE_H
-#include <QSqlDatabase>
-#include <QSqlQuery>
 #include <QObject>
 #include <QStringListModel>
 #include <QQmlEngine>

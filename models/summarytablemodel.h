@@ -1,18 +1,11 @@
 #ifndef SUMMARYTABLEMODEL_H
 #define SUMMARYTABLEMODEL_H
 #include "sessionmodel.h"
+#include "entities.h"
 #include "misc.h"
 #include <QAbstractTableModel>
 #include <QObject>
 #include <QProperty>
-
-struct StudentAbsence {
-    int id;
-    QString inscri;
-    QString lastName;
-    QString firstName;
-    int nbAbsences;
-};
 
 class SummaryTableModel : public QAbstractTableModel
 {

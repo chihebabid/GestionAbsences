@@ -1,0 +1,79 @@
+#ifndef SQLITEREPOSITORIES_H
+#define SQLITEREPOSITORIES_H
+#include "repositories.h"
+#include <QSqlQuery>
+
+/*
+ * Implémentation SQLite des dépôts définis dans dal/repositories.h
+ */
+
+// Base commune : exécution des requêtes et mémorisation de la dernière erreur
+class SqliteRepository {
+public:
+    explicit SqliteRepository(QString &lastError) : m_lastError{lastError} {}
+protected:
+    bool exec(QSqlQuery &query, const char *context) const;
+    QString &m_lastError;
+};
+
+class SqliteSectionRepository : public ISectionRepository, protected SqliteRepository {
+public:
+    using SqliteRepository::SqliteRepository;
+    QList<Section> findAll() override;
+    bool insert(const QString &nom) override;
+    bool rename(int sectionId, const QString &nom) override;
+    bool remove(int sectionId) override;
+};
+
+class SqliteModuleRepository : public IModuleRepository, protected SqliteRepository {
+public:
+    using SqliteRepository::SqliteRepository;
+    QList<Module> findBySection(int sectionId, int semestre) override;
+    bool addToSection(const QString &nom, int sectionId, int anneeId, int semestre) override;
+    bool remove(int moduleId) override;
+    bool rename(int moduleId, const QString &nom) override;
+    int findSectionId(int moduleId) override;
+    std::optional<am::Info_t> findInfo(int moduleId) override;
+};
+
+class SqliteCourseTypeRepository : public ICourseTypeRepository, protected SqliteRepository {
+public:
+    using SqliteRepository::SqliteRepository;
+    QList<CourseType> findAll() override;
+    QList<CourseType> findAllForModule(int moduleId) override;
+    QStringList findLabels(const QList<int> &typeIds) override;
+};
+
+class SqlitePresenceRepository : public IPresenceRepository, protected SqliteRepository {
+public:
+    using SqliteRepository::SqliteRepository;
+    QList<Presence> findAll() override;
+};
+
+class SqliteStudentRepository : public IStudentRepository, protected SqliteRepository {
+public:
+    using SqliteRepository::SqliteRepository;
+    QList<StudentRecord> findBySection(int sectionId) override;
+    QList<StudentRecord> findByModule(int moduleId) override;
+    bool insert(const StudentRecord &student, int sectionId) override;
+    bool update(int studentId, StudentField field, const QString &value) override;
+};
+
+class SqliteSessionRepository : public ISessionRepository, protected SqliteRepository {
+public:
+    using SqliteRepository::SqliteRepository;
+    QList<Session> findFrom(const QDate &from) override;
+    int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) override;
+    int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}) override;
+};
+
+class SqliteAbsenceRepository : public IAbsenceRepository, protected SqliteRepository {
+public:
+    using SqliteRepository::SqliteRepository;
+    QList<am::Etudiant> findBySession(int sessionId) override;
+    bool insert(int sessionId, int studentId, int presenceId, const QDate &date) override;
+    bool setPresence(int absenceId, int presenceId) override;
+    int countAbsences(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) override;
+};
+
+#endif // SQLITEREPOSITORIES_H

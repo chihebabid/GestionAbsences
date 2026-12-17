@@ -1,5 +1,5 @@
 #include "presencemodel.h"
-#include <QSqlQuery>
+#include "datastore.h"
 
 
 
@@ -9,10 +9,7 @@ PresenceModel::PresenceModel(QObject *parent): QAbstractListModel{parent} {
 
 void PresenceModel::loadFromDatabase() {
     beginResetModel();
-    QSqlQuery query("SELECT id, nom FROM presence");
-    while (query.next()) {
-        m_data.append({query.value(0).toInt(), query.value(1).toString()});
-    }
+    m_data.append(dal::dataStore().presences().findAll());
     endResetModel();
 }
 

@@ -1,6 +1,5 @@
 #include "coursetypemodel.h"
-#include <QSqlQuery>
-#include <QSqlError>
+#include "datastore.h"
 
 CourseTypeModel::CourseTypeModel(QObject *parent)
     : QAbstractListModel{parent}
@@ -48,47 +47,14 @@ QString CourseTypeModel::getName(int index) const
 void CourseTypeModel::load()
 {
     beginResetModel();
-    m_data.clear();
-
-    QSqlQuery query("SELECT id, libelle FROM type_cours");
-    while (query.next()) {
-        m_data.append(CourseType {
-            query.value(0).toInt(),
-            query.value(1).toString(),
-            false
-        });
-    }
-
-    if (query.lastError().isValid()) {
-        qWarning() << "Erreur de lecture type_cours:" << query.lastError();
-    }
-
+    m_data = dal::dataStore().courseTypes().findAll();
     endResetModel();
 }
 
 void CourseTypeModel::loadCourseTypesForModule(const int idModule) {
     beginResetModel();
-    m_data.clear();
-
-    // Charger tous les types
-    QSqlQuery query("SELECT id, libelle FROM type_cours");
-    while (query.next()) {
-        CourseType t;
-        t.id = query.value(0).toInt();
-        t.name = query.value(1).toString();
-
-        // Vérifie s'il y a des séances planifiées pour ce type dans le module donné
-        QSqlQuery q;
-        q.prepare("SELECT COUNT(*) FROM seance WHERE module_id = :mid AND type_id = :tid");
-        q.bindValue(":mid", idModule);
-        q.bindValue(":tid", t.id);
-        q.exec();
-        if (q.next()) {
-            t.hasSessions = q.value(0).toInt() > 0;
-        }
-
-        m_data.append(t);
-    }
+    // Charger tous les types, avec les séances planifiées dans le module donné
+    m_data = dal::dataStore().courseTypes().findAllForModule(idModule);
     endResetModel();
 }
 

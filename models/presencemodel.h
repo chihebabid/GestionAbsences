@@ -1,6 +1,7 @@
 #ifndef PRESENCEMODEL_H
 #define PRESENCEMODEL_H
 //#include "seancemodel.h"
+#include "entities.h"
 #include <QAbstractListModel>
 #include <QObject>
 #include <QQmlEngine>
@@ -9,11 +10,6 @@ class PresenceModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
 public:
-    struct Presence {
-        int id;
-        QString label;
-    };
-
     enum Roles {
         IdRole = Qt::UserRole + 1,
         LabelRole

@@ -1,8 +1,5 @@
-#include <QSqlDatabase>
-#include <QSqlQuery>
-#include <QSqlError>
 #include "manageselectedsectionmodule.h"
-#include "misc.h"
+#include "datastore.h"
 
 ManageSelectedSectionModule::ManageSelectedSectionModule(QObject *parent)
     : QObject{parent}
@@ -24,9 +21,8 @@ ManageSelectedSectionModule::ManageSelectedSectionModule(QObject *parent)
 void ManageSelectedSectionModule::loadSectionsFromDatabase() {
     QStringList sections;
 
-    QSqlQuery query("SELECT nom_section FROM sections"); // Adaptez à votre table
-    while (query.next()) {
-        sections << query.value(0).toString();
+    for (const Section &s : dal::dataStore().sections().findAll()) {
+        sections << s.nom;
     }
 
     m_sectionsModel->setStringList(sections);
@@ -34,11 +30,7 @@ void ManageSelectedSectionModule::loadSectionsFromDatabase() {
 }
 
 bool ManageSelectedSectionModule::insertSection(QString v) {
-    QSqlQuery query;
-    if (!query.exec("INSERT INTO section (nom) VALUES ('"+v+ "')")) {
-        qWarning() << "Erreur SQL :" << query.lastError().text();
-    }
-    return true;
+    return dal::dataStore().sections().insert(v);
 }
 
 

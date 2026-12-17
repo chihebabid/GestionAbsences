@@ -1,18 +1,10 @@
 #ifndef STUDENTSMODEL_H
 #define STUDENTSMODEL_H
 
+#include "entities.h"
 #include <QAbstractTableModel>
 #include <QObject>
 #include <QQmlEngine>
-
-struct StudentRecord {
-    int id;
-    QString inscri;
-    QString lastName;
-    QString firstName;
-    QString mail;
-    bool selected {false};
-};
 
 class StudentsModel : public QAbstractTableModel
 {

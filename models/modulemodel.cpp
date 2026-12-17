@@ -1,6 +1,6 @@
 #include "modulemodel.h"
-#include <QSqlQuery>
-#include <QSqlError>
+#include "datastore.h"
+#include <QDebug>
 
 ModuleModel::ModuleModel(QObject *parent)
     : QAbstractListModel{parent}
@@ -60,66 +60,14 @@ QHash<int, QByteArray> ModuleModel::roleNames() const {
 void ModuleModel::loadModulesForSection(const int sectionId,const int semestre) {
     qDebug()<<"Section: "<<sectionId<<" Semestre: "<<semestre;
     beginResetModel();
-    m_modules.clear();
-     QSqlQuery query;
-    query.prepare(R"(
-        SELECT m.id, m.nom
-        FROM module m
-        JOIN section_module sm ON sm.module_id = m.id
-        WHERE sm.section_id = ? and sm.semestre = ?
-    )");
-
-    query.addBindValue(sectionId);
-    query.addBindValue(semestre);
-    if (!query.exec()) {
-        qWarning() << "Erreur requête modules:" << query.lastError();
-        endResetModel();
-        return;
-    }
-
-    while (query.next()) {
-        Module m;
-        m.id = query.value(0).toInt();
-        m.nom = query.value(1).toString();
-        m_modules.append(m);
-    }
-
+    m_modules = dal::dataStore().modules().findBySection(sectionId, semestre);
     endResetModel();
 }
 
 void ModuleModel::addModuleForSection(const QString &nom,const int sectionId,const int semestre) {
     if (nom.trimmed().isEmpty()) return;
     qDebug()<<"Section: "<<sectionId;
-    int moduleId = -1;
-    QSqlQuery query;
-    query.prepare("SELECT id FROM module WHERE nom = ?");
-    query.addBindValue(nom);
-
-    if (query.exec() && query.next()) {
-        moduleId = query.value(0).toInt();
-    } else {
-        // Étape 2 : insérer le module
-        query.prepare("INSERT INTO module (nom) VALUES (?)");
-        query.addBindValue(nom);
-
-        if (!query.exec()) {
-            qWarning() << "Erreur insertion module :" << query.lastError().text();
-            return ;
-        }
-        moduleId = query.lastInsertId().toInt();
-    }
-
-    query.prepare(R"(
-        INSERT INTO section_module (section_id, module_id, annee_id, semestre)
-        VALUES (?, ?, ?, ?)
-    )");
-    query.addBindValue(sectionId);
-    query.addBindValue(moduleId);
-    query.addBindValue(2025);
-    query.addBindValue(semestre);
-
-    if (!query.exec()) {
-        qWarning() << "Erreur insertion section_module :" << query.lastError().text();
+    if (!dal::dataStore().modules().addToSection(nom, sectionId, 2025, semestre)) {
         return ;
     }
 
@@ -128,21 +76,11 @@ void ModuleModel::addModuleForSection(const QString &nom,const int sectionId,con
 
 void ModuleModel::deleteSelected() {
     QList<int> rowsToDelete;
-    QSqlQuery query;
 
     for (int i = 0; i < m_modules.size(); ++i) {
         if (m_modules[i].selected) {
-            query.prepare("DELETE FROM section_module WHERE module_id = ?");
-            query.addBindValue(m_modules[i].id);
-            if (!query.exec()) {
-                qWarning() << "Erreur delete in section_module:" << query.lastError();
-            }
-            query.prepare("DELETE FROM module WHERE id = ?");
-            query.addBindValue(m_modules[i].id);
-            if (query.exec()) {
+            if (dal::dataStore().modules().remove(m_modules[i].id)) {
                 rowsToDelete.prepend(i); // supprimer en ordre inverse
-            } else {
-                qWarning() << "Erreur delete:" << query.lastError();
             }
         }
     }
@@ -160,16 +98,9 @@ void ModuleModel::updateModule(int index, const QString &nouveauNom) {
 
     Module &s = m_modules[index];
 
-    QSqlQuery query;
-    query.prepare("UPDATE module SET nom = ? WHERE id = ?");
-    query.addBindValue(nouveauNom);
-    query.addBindValue(s.id);
-
-    if (query.exec()) {
+    if (dal::dataStore().modules().rename(s.id, nouveauNom)) {
         s.nom = nouveauNom;
         emit dataChanged(this->index(index), this->index(index), {ValeurRole});
-    } else {
-        qWarning() << "Erreur updateModule:" << query.lastError();
     }
 }
 

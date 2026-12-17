@@ -1,6 +1,6 @@
 #include "summarytablemodel.h"
-#include <QSqlQuery>
-#include <QSqlError>
+#include "datastore.h"
+#include <QDate>
 
 SummaryTableModel::SummaryTableModel(QObject *parent)
     : QAbstractTableModel{parent} {
@@ -47,7 +47,7 @@ QHash<int, QByteArray> SummaryTableModel::roleNames() const {
 }
 
 void SummaryTableModel::loadAbsencesListForModule(const int idModule, const QVariantList &typeIds) {
-    QString subRequest;
+    auto &store {dal::dataStore()};
 
     beginResetModel();
     m_data.clear();
@@ -57,121 +57,35 @@ void SummaryTableModel::loadAbsencesListForModule(const int idModule, const QVar
         setNbTotalSessions(0);
         endResetModel();
         return;
-    } else {
-        subRequest = " and (";
-        for (int i{}; i < typeIds.size(); ++i) {
-            subRequest += QString("type_id=%1 ").arg(typeIds[i].toInt());
-            if (i < typeIds.size() - 1)
-                subRequest += " or ";
-        }
-        subRequest += ");";
-    } {
-        // Fill m_types_course
-        QString _request;
-        for (int i{}; i < typeIds.size(); ++i) {
-            _request += QString("id=%1 ").arg(typeIds[i].toInt());
-            if (i < typeIds.size() - 1)
-                _request += " or ";
-        }
-        QSqlQuery query{R"(select libelle from type_cours where )" + _request};
-        if (!query.exec()) {
-            qWarning() << "Erreur requête type cours :" << query.lastError();
-            return;
-        }
-
-        QStringList libelles;
-        while (query.next()) {
-            libelles << query.value(0).toString();
-        }
-
-        m_types_course = libelles.join(", ");
     }
+    QList<int> types;
+    for (const QVariant &id : typeIds)
+        types << id.toInt();
+    const QDate today {QDate::currentDate()};
 
-    QSqlQuery query(R"(
-                    SELECT COUNT(*) FROM seance
-                WHERE module_id = ? AND date <= DATE('now')
-                    )" + subRequest);
-    query.addBindValue(idModule);
-    if (!query.exec()) {
-        qWarning() << "Erreur requête séances :" << query.lastError();
-        return;
-    }
+    // Fill m_types_course
+    m_types_course = store.courseTypes().findLabels(types).join(", ");
 
-    if (query.next()) {
-        setNbSessions(query.value(0).toInt());
-    }
-    query.clear();
-    query.prepare("SELECT COUNT(*) FROM seance WHERE module_id = ? " + subRequest);
-    query.addBindValue(idModule);
-    if (!query.exec()) {
-        qWarning() << "Erreur requête séances :" << query.lastError();
-        return;
-    }
-
-    if (query.next()) {
-        setNbTotalSessions(query.value(0).toInt());
-    }
+    setNbSessions(store.sessions().count(idModule, types, today));
+    setNbTotalSessions(store.sessions().count(idModule, types));
 
     // Load absences per student
-
-    query.prepare(R"(
-                        SELECT e.id,e.inscri, e.nom, e.prenom
-                            FROM etudiant e
-                            JOIN section_module sm ON sm.section_id = e.section_id where sm.module_id=?;
-                    )");
-    query.addBindValue(idModule);
-
-    if (!query.exec()) {
-        qWarning() << "Erreur chargement etudiants :" << query.lastError();
-        endResetModel();
-        return;
-    }
-
-    while (query.next()) {
+    const auto students {store.students().findByModule(idModule)};
+    for (const StudentRecord &s : students) {
         StudentAbsence e;
-        e.id = query.value("id").toInt();
-        e.inscri = query.value("inscri").toString();
-        e.lastName = query.value("nom").toString();
-        e.firstName = query.value("prenom").toString();
+        e.id = s.id;
+        e.inscri = s.inscri;
+        e.lastName = s.lastName;
+        e.firstName = s.firstName;
         if (m_nb_sessions) {
-            QSqlQuery qAbs;
-            qAbs.prepare(R"(
-                select count(*) from absence ab
-                join seance s on ab.seance_id=s.id
-                join presence on ab.presence_id=presence.id
-                where  ab.etudiant_id=? and (presence.nom!="Présent" and presence.nom!="Retard") and date(s.date)<=date('now')
-                    )" + subRequest);
-            qAbs.addBindValue(e.id);
-            if (!qAbs.exec()) {
-                qWarning() << "Erreur chargement nbr présences :" << qAbs.lastError();
-                endResetModel();
-                return;
-            }
-            if (qAbs.next()) {
-                e.nbAbsences = qAbs.value(0).toInt();
-            }
+            e.nbAbsences = store.absences().countAbsences(e.id, idModule, types, today);
         }
-
         m_data.push_back(e);
     }
 
     // Load info: section name, module, etc.
-    query.clear();
-    query.prepare(R"(
-                select sm.semestre,se.nom,mo.nom from section_module sm
-                join section se on sm.module_id=se.id
-                join module mo on sm.module_id=mo.id
-                where sm.module_id=? )");
-    query.addBindValue(idModule);
-    if (!query.exec()) {
-        qWarning() << "Erreur chargement infos :" << query.lastError();
-        endResetModel();
-        return;
-    }
-    if (query.next()) {
-        m_info.semestre = query.value(0).toInt();
-        m_info.section = query.value(1).toString();
-        m_info.module = query.value(2).toString();
+    if (const auto info {store.modules().findInfo(idModule)}) {
+        m_info = *info;
     }
     endResetModel();
 }

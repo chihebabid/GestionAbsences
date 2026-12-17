@@ -1,7 +1,5 @@
 #include "sectionmodel.h"
-#include "misc.h"
-#include <QSqlQuery>
-#include <QSqlError>
+#include "datastore.h"
 #include <QDebug>
 
 SectionModel::SectionModel(QObject *parent)
@@ -9,17 +7,6 @@ SectionModel::SectionModel(QObject *parent)
 {
     //openDatabase();
     //loadSections();
-}
-
-void SectionModel::openDatabase() {
-    am::dbInfo.db = QSqlDatabase::addDatabase("QSQLITE");
-    am::dbInfo.db.setDatabaseName(am::dbInfo.dbName);
-    if (!am::dbInfo.db.open()) {
-        qWarning() << "Erreur ouverture DB:" << am::dbInfo.db.lastError();
-    } else {
-        QSqlQuery q;
-        q.exec("CREATE TABLE IF NOT EXISTS section (id INTEGER PRIMARY KEY, nom TEXT UNIQUE NOT NULL)");
-    }
 }
 
 int SectionModel::rowCount(const QModelIndex &) const {
@@ -75,29 +62,14 @@ QHash<int, QByteArray> SectionModel::roleNames() const {
 
 void SectionModel::loadSections() {
     beginResetModel();
-    m_sections.clear();
-
-    QSqlQuery query("SELECT id, nom FROM section");
-    while (query.next()) {
-        Section s;
-        s.id = query.value(0).toInt();
-        s.nom = query.value(1).toString();
-        s.selected = false;
-        m_sections.append(s);
-    }
-
+    m_sections = dal::dataStore().sections().findAll();
     endResetModel();
 }
 
 void SectionModel::insertSection(const QString &nom) {
     if (nom.trimmed().isEmpty()) return;
 
-    QSqlQuery query;
-    query.prepare("INSERT INTO section (nom) VALUES (?)");
-    query.addBindValue(nom);
-
-    if (!query.exec()) {
-        qWarning() << "Erreur insertSection:" << query.lastError();
+    if (!dal::dataStore().sections().insert(nom)) {
         return;
     }
 
@@ -110,31 +82,19 @@ void SectionModel::updateSection(int index, const QString &nouveauNom) {
 
     Section &s = m_sections[index];
 
-    QSqlQuery query;
-    query.prepare("UPDATE section SET nom = ? WHERE id = ?");
-    query.addBindValue(nouveauNom);
-    query.addBindValue(s.id);
-
-    if (query.exec()) {
+    if (dal::dataStore().sections().rename(s.id, nouveauNom)) {
         s.nom = nouveauNom;
         emit dataChanged(this->index(index), this->index(index), {ValeurRole});
-    } else {
-        qWarning() << "Erreur updateSection:" << query.lastError();
     }
 }
 
 void SectionModel::deleteSelected() {
     QList<int> rowsToDelete;
-    QSqlQuery query;
 
     for (int i = 0; i < m_sections.size(); ++i) {
         if (m_sections[i].selected) {
-            query.prepare("DELETE FROM section WHERE id = ?");
-            query.addBindValue(m_sections[i].id);
-            if (query.exec()) {
+            if (dal::dataStore().sections().remove(m_sections[i].id)) {
                 rowsToDelete.prepend(i); // supprimer en ordre inverse
-            } else {
-                qWarning() << "Erreur delete:" << query.lastError();
             }
         }
     }

@@ -1,19 +1,11 @@
 #ifndef SECTIONMODEL_H
 #define SECTIONMODEL_H
 
+#include "entities.h"
 #include <QAbstractListModel>
-#include <QSqlDatabase>
 #include <QList>
 #include <QQmlEngine>
 
-
-
-
-struct Section {
-    int id;
-    QString nom;
-    bool selected = false;
-};
 
 class SectionModel : public QAbstractListModel {
     Q_OBJECT
@@ -43,7 +35,6 @@ public slots:
     void loadSections();
 private:
     QList<Section> m_sections;
-    void openDatabase();
 };
 
 #endif // SECTIONMODEL_H

@@ -40,7 +40,12 @@ qt_add_qml_module(appGestionAbsences
     SOURCES misc/studentmanager.h misc/studentmanager.cpp
     SOURCES models/coursetypemodel.h models/coursetypemodel.cpp
     SOURCES models/sessionmodel.h models/sessionmodel.cpp
-    SOURCES models/studentsmodel.h models/studentsmodel.cpp    
+    SOURCES models/studentsmodel.h models/studentsmodel.cpp
+    # Couche d'accès aux données indépendante du SGBD
+    SOURCES dal/entities.h dal/repositories.h dal/datastore.h dal/datastore.cpp
+    # Implémentation SQLite
+    SOURCES dal/sqlite/sqliterepositories.h dal/sqlite/sqliterepositories.cpp
+    SOURCES dal/sqlite/sqlitedatastore.h dal/sqlite/sqlitedatastore.cpp
 )
 
 # Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
@@ -60,6 +65,8 @@ target_include_directories(appGestionAbsences PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/managers
     ${CMAKE_CURRENT_SOURCE_DIR}/modules
     ${CMAKE_CURRENT_SOURCE_DIR}/planner
+    ${CMAKE_CURRENT_SOURCE_DIR}/dal
+    ${CMAKE_CURRENT_SOURCE_DIR}/dal/sqlite
 )
 
 target_link_libraries(appGestionAbsences

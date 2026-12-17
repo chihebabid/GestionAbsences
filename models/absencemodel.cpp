@@ -1,6 +1,6 @@
 #include "absencemodel.h"
-#include <QSqlQuery>
-#include <QSqlError>
+#include "datastore.h"
+#include <QDebug>
 using am::Etudiant;
 AbsenceModel::AbsenceModel(QObject *parent,SessionModel *s)
     : QAbstractTableModel{parent},m_seance{s}
@@ -67,32 +67,7 @@ bool AbsenceModel::setData(const QModelIndex &index, const QVariant &value, int 
 void AbsenceModel::loadEtudiantsForSeance(const int seanceId) {
     qDebug()<<"Received seanceId: "<<seanceId;
     beginResetModel();
-    m_data.clear();
-    QSqlQuery query;
-    query.prepare(R"(
-SELECT absence.id,absence.presence_id,etudiant.inscri, etudiant.nom, etudiant.prenom
-FROM absence
-JOIN etudiant ON absence.etudiant_id = etudiant.id
-WHERE absence.seance_id = ? )");
-
-    query.addBindValue(seanceId);
-
-    if (!query.exec()) {
-        qWarning() << "Erreur requête absences:" << query.lastError();
-        endResetModel();
-        return;
-    }
-
-    while (query.next()) {
-        Etudiant e;
-        e.id = query.value("absence.id").toInt();
-        e.presence=query.value("absence.presence_id").toInt();
-        e.nom = query.value("etudiant.nom").toString();
-        e.prenom = query.value("etudiant.prenom").toString();
-        e.inscri= query.value("etudiant.inscri").toString();
-        m_data.push_back(e);
-    }
-
+    m_data = dal::dataStore().absences().findBySession(seanceId);
     endResetModel();
     qDebug()<<"Size: "<<m_data.size();
 }
@@ -108,16 +83,7 @@ bool AbsenceModel::setPresence(int row, int presenceId) {
     emit dataChanged(idx, idx, {PresenceRole});
 
 
-    QSqlQuery query;
-    query.prepare("UPDATE absence SET presence_id = ? WHERE id = ?");
-    query.addBindValue(presenceId);
-    query.addBindValue(m_data[row].id);
-    if (!query.exec()) {
-        qWarning() << "Erreur UPDATE absence:" << query.lastError();
-        return false;
-    }
-
-    return true;
+    return dal::dataStore().absences().setPresence(m_data[row].id, presenceId);
 }
 
 const QList<Etudiant> &AbsenceModel::getListeEtudiants() const {

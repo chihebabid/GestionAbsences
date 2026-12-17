@@ -1,6 +1,5 @@
 #include "studentsmodel.h"
-#include <QSqlError>
-#include <QSqlQuery>
+#include "datastore.h"
 #include <QFile>
 #include <QUrl>
 
@@ -61,34 +60,11 @@ QHash<int, QByteArray> StudentsModel::roleNames() const {
 }
 
 void StudentsModel::loadStudentsForSection(const int sectionId) {
-    if (!QSqlDatabase::database().isOpen()) {
+    if (!dal::dataStore().connection().isOpen()) {
         qWarning() << "Base de données non ouverte !";
     }
     beginResetModel();
-    m_data.clear();
-    QSqlQuery query;
-    query.prepare(R"(
-        SELECT id,inscri,nom, prenom,mail
-        FROM etudiant
-        WHERE section_id = ? )");
-
-    query.addBindValue(sectionId);
-
-    if (!query.exec()) {
-        qWarning() << "Erreur requête modules:" << query.lastError();
-        endResetModel();
-        return;
-    }
-
-    while (query.next()) {
-        StudentRecord e;
-        e.id = query.value(0).toInt();
-        e.inscri = query.value(1).toString();
-        e.lastName = query.value(2).toString();
-        e.firstName = query.value(3).toString();
-        e.mail = query.value(4).toString();
-        m_data.push_back(e);
-    }
+    m_data = dal::dataStore().students().findBySection(sectionId);
     endResetModel();
 }
 
@@ -143,16 +119,8 @@ void StudentsModel::importCSV(const QUrl &url,const int sectionId) {
         e.lastName = champs[1].trimmed();
         e.firstName = champs[2].trimmed();
         e.mail = champs[3].trimmed();
-        // Exécution requête SQL
-        QSqlQuery query;
-        query.prepare("INSERT INTO etudiant (inscri,nom,prenom,mail,section_id) VALUES (?,?,?,?,?)");
-        query.addBindValue(e.inscri);
-        query.addBindValue(e.lastName);
-        query.addBindValue(e.firstName);
-        query.addBindValue(e.mail);
-        query.addBindValue(sectionId);
-        if (!query.exec()) {
-            qWarning() << "Erreur insert from CSV:" << query.lastError();
+        // Enregistrement de l'étudiant
+        if (!dal::dataStore().students().insert(e, sectionId)) {
             return;
         }
 

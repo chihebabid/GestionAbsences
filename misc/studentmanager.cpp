@@ -1,7 +1,6 @@
 #include "studentmanager.h"
 #include "studentmodel.h"
-#include <QSqlError>
-#include <QSqlQuery>
+#include "datastore.h"
 #include <QFile>
 #include <QUrl>
 
@@ -11,7 +10,8 @@ StudentManager::StudentManager(QObject *parent)
 
 
 void StudentManager::fetchForSection(const int id_section) {
-    if (!QSqlDatabase::database().isOpen()) {
+    auto &store {dal::dataStore()};
+    if (!store.connection().isOpen()) {
         qWarning() << "Base de données non ouverte !";
         emit sError(QString{"Base de données non ouverte !"});
         return;
@@ -19,27 +19,19 @@ void StudentManager::fetchForSection(const int id_section) {
     //beginResetModel();
     //m_data.clear();
     std::vector<std::shared_ptr<base_struct_t>> students;
-    QSqlQuery query;
-    query.prepare(R"(
-        SELECT id,inscri,nom, prenom,mail
-        FROM etudiant
-        WHERE section_id = ? )");
-
-    query.addBindValue(id_section);
-
-    if (!query.exec()) {
-        qWarning() << "Erreur requête modules:" << query.lastError();
-        emit sError(query.lastError().text());
+    const auto records {store.students().findBySection(id_section)};
+    if (!store.lastError().isEmpty()) {
+        emit sError(store.lastError());
         return;
     }
 
-    while (query.next()) {
+    for (const StudentRecord &r : records) {
         Student e;
-        e.id = query.value(0).toInt();
-        e.inscri = query.value(1).toString();
-        e.name = query.value(2).toString();
-        e.firstName = query.value(3).toString();
-        e.mail = query.value(4).toString();
+        e.id = r.id;
+        e.inscri = r.inscri;
+        e.name = r.lastName;
+        e.firstName = r.firstName;
+        e.mail = r.mail;
         e.sectionId=id_section;
         students.emplace_back(std::make_shared<Student>(e));
     }
@@ -76,21 +68,13 @@ void StudentManager::importCSV(const QUrl &url,const int sectionId) {
         if (champs.size() < 4)
             continue;
 
-        Student e;
+        StudentRecord e;
         e.inscri = champs[0].trimmed();
-        e.name = champs[1].trimmed();
+        e.lastName = champs[1].trimmed();
         e.firstName = champs[2].trimmed();
         e.mail = champs[3].trimmed();
-        // Exécution requête SQL
-        QSqlQuery query;
-        query.prepare("INSERT INTO etudiant (inscri,nom,prenom,mail,section_id) VALUES (?,?,?,?,?)");
-        query.addBindValue(e.inscri);
-        query.addBindValue(e.name);
-        query.addBindValue(e.firstName);
-        query.addBindValue(e.mail);
-        query.addBindValue(sectionId);
-        if (!query.exec()) {
-            qWarning() << "Erreur insert from CSV:" << query.lastError();
+        // Enregistrement de l'étudiant
+        if (!dal::dataStore().students().insert(e, sectionId)) {
             return;
         }
 
@@ -105,38 +89,33 @@ void StudentManager::deleteSelected() {
 }
 
 void StudentManager::updateStudent(int studentId, int column, const QVariant& value) {
-    QString fieldName;
+    StudentField field;
     StudentModel::Roles role;
     switch (column) {
     case 0 :
-        fieldName = "inscri";
+        field = StudentField::Inscri;
         role=StudentModel::InscriRole;
         break;
     case 1 :
-        fieldName = "nom";
+        field = StudentField::LastName;
         role=StudentModel::NomRole;
         break;
     case 2:
-        fieldName = "prenom";
+        field = StudentField::FirstName;
         role=StudentModel::PrenomRole;
         break;
     case 3:
-        fieldName = "mail";
+        field = StudentField::Mail;
         role=StudentModel::MailRole;
         break;
     default:
-        qWarning() << "Rôle non supporté pour update DB:" << role;
+        qWarning() << "Colonne non supportée pour update DB:" << column;
         return;
     }
-    QString valueStr = value.toString();
-    QSqlQuery query;
-    query.prepare(QString("UPDATE etudiant SET %1 = ? WHERE id = ?").arg(fieldName));
-    query.addBindValue(valueStr);
-    query.addBindValue(studentId);
-
-    if (!query.exec()) {
-        qWarning() << "Erreur update étudiant ID" << studentId << "champ" << fieldName << ":" << query.lastError();
-        emit sError(query.lastError().text());
+    auto &store {dal::dataStore()};
+    if (!store.students().update(studentId, field, value.toString())) {
+        qWarning() << "Erreur update étudiant ID" << studentId << "colonne" << column;
+        emit sError(store.lastError());
         return;
     }
     StudentModel* model = mModel();
