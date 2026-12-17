@@ -27,6 +27,15 @@ Rectangle {
         }
     }
 
+    MessageDialog {
+        id: confirmDeleteStudents
+        title: "Supprimer les étudiants"
+        text: "Supprimer les étudiants sélectionnés ?"
+        informativeText: "Leurs présences seront également supprimées."
+        buttons: MessageDialog.Ok | MessageDialog.Cancel
+        onAccepted: studentManager.deleteSelected()
+    }
+
     ColumnLayout {
         id: pageLayout
         anchors.fill: parent
@@ -92,8 +101,7 @@ Rectangle {
                         id: bSupprimer
                         text: "Supprimer"
                         onClicked: {
-
-                            // moduleModel.deleteSelected()
+                            confirmDeleteStudents.open();
                         }
                     }
                 }

@@ -34,7 +34,8 @@ QHash<int, QByteArray> SessionModel::roleNames() const {
 
 void SessionModel::loadSessions() {
     beginResetModel();
-    m_data = dal::dataStore().sessions().findFrom(QDate::currentDate());
+    // Date invalide : toutes les séances, y compris les séances passées
+    m_data = dal::dataStore().sessions().findFrom(m_include_past ? QDate{} : QDate::currentDate());
     for (Session &s : m_data) {
         QDate _date {QDate::fromString(s.date, "yyyy-MM-dd")};
         s.date= _date.toString("dd/MM/yyyy");
@@ -59,6 +60,28 @@ const Session& SessionModel::getSelectedSession() const {
 
 void SessionModel::setSelectedIndex(const int index) {
     m_current_index=index;
+}
+
+bool SessionModel::removeSession(const int index) {
+    if (index < 0 || index >= m_data.size())
+        return false;
+    if (!dal::dataStore().sessions().remove(m_data[index].id))
+        return false;
+    m_current_index = -1;
+    loadSessions();
+    return true;
+}
+
+bool SessionModel::includePast() const {
+    return m_include_past;
+}
+
+void SessionModel::setIncludePast(const bool include) {
+    if (m_include_past == include)
+        return;
+    m_include_past = include;
+    emit includePastChanged();
+    loadSessions();
 }
 
 

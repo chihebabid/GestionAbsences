@@ -27,6 +27,7 @@ public:
     bool removeRow(int row);
     bool updateStudentData(int studentId, int role, const QVariant& value);
     Q_INVOKABLE int getStudentId(int row) const;
+    bool isSelected(int row) const;
 };
 
 #endif // STUDENTMODEL_H

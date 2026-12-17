@@ -9,7 +9,7 @@ PresenceModel::PresenceModel(QObject *parent): QAbstractListModel{parent} {
 
 void PresenceModel::loadFromDatabase() {
     beginResetModel();
-    m_data.append(dal::dataStore().presences().findAll());
+    m_data = dal::dataStore().presences().findAll();
     endResetModel();
 }
 

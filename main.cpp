@@ -77,6 +77,16 @@ int main(int argc, char *argv[])
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&courseTypeModel,&CourseTypeModel::load);
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&sessionModel,&SessionModel::loadSessions);
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&presenceModel,&PresenceModel::loadFromDatabase);
+    // Vider les listes qui dépendent d'une sélection faite dans la base précédente
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&absenceModel,[&absenceModel]() {
+        absenceModel.loadEtudiantsForSeance(-1);
+    });
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&summaryTableModel,[&summaryTableModel]() {
+        summaryTableModel.loadAbsencesListForModule(-1, {});
+    });
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,studentManager,[studentManager]() {
+        studentManager->fetchForSection(-1);
+    });
     dbManager.initialize();
 
     // Impression les absences pour une séance

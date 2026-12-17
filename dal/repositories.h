@@ -28,6 +28,7 @@ public:
     virtual bool open(const QString &name) = 0;
     // Crée la base (schéma + données initiales) et l'ouvre
     virtual bool create(const QString &name) = 0;
+    virtual void close() = 0;
     virtual bool isOpen() const = 0;
 };
 
@@ -76,15 +77,19 @@ public:
     virtual QList<StudentRecord> findByModule(int moduleId) = 0;
     virtual bool insert(const StudentRecord &student, int sectionId) = 0;
     virtual bool update(int studentId, StudentField field, const QString &value) = 0;
+    // Supprime l'étudiant et ses absences
+    virtual bool remove(int studentId) = 0;
 };
 
 class ISessionRepository {
 public:
     virtual ~ISessionRepository() = default;
-    // Séances dont la date est >= from, triées par date
+    // Séances dont la date est >= from (toutes si from est invalide), triées par date
     virtual QList<Session> findFrom(const QDate &from) = 0;
     // Renvoie l'identifiant de la séance créée, -1 en cas d'erreur
     virtual int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) = 0;
+    // Supprime la séance et les absences associées
+    virtual bool remove(int sessionId) = 0;
     // Nombre de séances du module pour les types donnés (jusqu'à until si valide)
     virtual int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}) = 0;
 };

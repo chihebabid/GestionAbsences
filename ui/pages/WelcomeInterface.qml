@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import com.enhancetech.absences
 import "qrc:/qml/."
 import "../components"
@@ -22,6 +23,24 @@ Rectangle {
 
     PopupDate {
         id: calendarPopup
+    }
+
+    MessageDialog {
+        id: confirmDeleteSession
+        title: "Supprimer la séance"
+        text: "Supprimer la séance sélectionnée ?"
+        informativeText: "Les présences saisies pour cette séance seront également supprimées."
+        buttons: MessageDialog.Ok | MessageDialog.Cancel
+        onAccepted: {
+            if (sessionModel.removeSession(listeSeances.currentIndex)) {
+                deselectSession()
+            }
+        }
+    }
+
+    // Après rechargement des séances, l'indice courant ne désigne plus la même séance
+    function deselectSession() {
+        listeSeances.currentIndex = -1
     }
 
     // Recharger les modules selon le semestre et la section sélectionnés
@@ -258,6 +277,7 @@ Rectangle {
                                                           idCourseType, date,
                                                           heureDebut, duree)
                                 listeSeances.model.loadSessions()
+                                deselectSession()
                                 console.log("Planification réussie...")
                             }
                         }
@@ -288,6 +308,16 @@ Rectangle {
                         text: "Séance :"
                     }
 
+                    CheckBox {
+                        id: chkPastSessions
+                        text: "Séances passées"
+                        checked: sessionModel.includePast
+                        onToggled: {
+                            sessionModel.includePast = checked
+                            deselectSession()
+                        }
+                    }
+
                     MyComboBox {
                         id: listeSeances
                         Layout.fillWidth: true
@@ -316,7 +346,7 @@ Rectangle {
                         topInset: 0
                         bottomInset: 0
                         onClicked: {
-
+                            confirmDeleteSession.open()
                         }
                     }
 

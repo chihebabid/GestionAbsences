@@ -15,12 +15,8 @@ bool SqliteConnection::exists(const QString &name) const {
 }
 
 bool SqliteConnection::open(const QString &name) {
-    // Libérer l'éventuelle connexion précédente avant de la supprimer
-    m_db.close();
-    m_db = QSqlDatabase{};
-    if (QSqlDatabase::contains(QSqlDatabase::defaultConnection)) {
-        QSqlDatabase::removeDatabase(QSqlDatabase::defaultConnection);
-    }
+    // Libérer l'éventuelle connexion précédente
+    close();
     m_db = QSqlDatabase::addDatabase("QSQLITE");
     m_db.setDatabaseName(name);
     if (!m_db.open()) {
@@ -35,6 +31,15 @@ bool SqliteConnection::create(const QString &name) {
         return false;
     createSchema();
     return true;
+}
+
+void SqliteConnection::close() {
+    // Libérer la connexion avant de la supprimer
+    m_db.close();
+    m_db = QSqlDatabase{};
+    if (QSqlDatabase::contains(QSqlDatabase::defaultConnection)) {
+        QSqlDatabase::removeDatabase(QSqlDatabase::defaultConnection);
+    }
 }
 
 bool SqliteConnection::isOpen() const {

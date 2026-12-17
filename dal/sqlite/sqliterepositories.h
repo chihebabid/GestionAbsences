@@ -13,6 +13,8 @@ public:
     explicit SqliteRepository(QString &lastError) : m_lastError{lastError} {}
 protected:
     bool exec(QSqlQuery &query, const char *context) const;
+    // Exécute les requêtes (paramètre unique : id) dans une transaction
+    bool execInTransaction(const QStringList &statements, int id, const char *context) const;
     QString &m_lastError;
 };
 
@@ -57,6 +59,7 @@ public:
     QList<StudentRecord> findByModule(int moduleId) override;
     bool insert(const StudentRecord &student, int sectionId) override;
     bool update(int studentId, StudentField field, const QString &value) override;
+    bool remove(int studentId) override;
 };
 
 class SqliteSessionRepository : public ISessionRepository, protected SqliteRepository {
@@ -64,6 +67,7 @@ public:
     using SqliteRepository::SqliteRepository;
     QList<Session> findFrom(const QDate &from) override;
     int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) override;
+    bool remove(int sessionId) override;
     int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}) override;
 };
 

@@ -32,10 +32,19 @@ void AbsenceDatabaseManager::openDatabase() {
     m_educationYear={list[1].toInt(),list[2].toInt()};
     qDebug()<<"Academic year: "<<list[1].toInt()<<" "<<list[2].toInt();
     emit educationYearChanged();
+    // Fermer la base courante : les pages seront rechargées pour la nouvelle base
+    if (dal::dataStore().connection().isOpen()) {
+        closeDatabase();
+    }
     if (databaseExists()) {
         emit databaseReady();
     }
 }
+void AbsenceDatabaseManager::closeDatabase() {
+    dal::dataStore().connection().close();
+    emit databaseClosed();
+}
+
 /*
  * Déterminer l'année universitaire courante
  */

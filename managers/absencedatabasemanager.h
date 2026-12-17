@@ -14,10 +14,12 @@ public:
     Q_INVOKABLE void createDatabase();
     void initialize();
     Q_INVOKABLE void openDatabase();
+    Q_INVOKABLE void closeDatabase();
     QVariantList getEducationYear() const;
 signals:
     void askUserToCreateDatabase();
     void databaseReady();
+    void databaseClosed();
     void educationYearChanged();
 private:
     bool databaseExists() const;

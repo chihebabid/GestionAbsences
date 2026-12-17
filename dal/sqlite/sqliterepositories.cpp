@@ -1,4 +1,5 @@
 #include "sqliterepositories.h"
+#include <QSqlDatabase>
 #include <QSqlError>
 #include <QVariant>
 #include <QDebug>
@@ -27,6 +28,31 @@ bool SqliteRepository::exec(QSqlQuery &query, const char *context) const {
         return false;
     }
     m_lastError.clear();
+    return true;
+}
+
+bool SqliteRepository::execInTransaction(const QStringList &statements, int id, const char *context) const {
+    QSqlDatabase db {QSqlDatabase::database()};
+    if (!db.transaction()) {
+        m_lastError = db.lastError().text();
+        qWarning() << context << db.lastError();
+        return false;
+    }
+    for (const QString &stmt : statements) {
+        QSqlQuery query;
+        query.prepare(stmt);
+        query.addBindValue(id);
+        if (!exec(query, context)) {
+            db.rollback();
+            return false;
+        }
+    }
+    if (!db.commit()) {
+        m_lastError = db.lastError().text();
+        qWarning() << context << db.lastError();
+        db.rollback();
+        return false;
+    }
     return true;
 }
 
@@ -299,12 +325,19 @@ bool SqliteStudentRepository::update(int studentId, StudentField field, const QS
     return exec(query, "Erreur update étudiant:");
 }
 
+bool SqliteStudentRepository::remove(int studentId) {
+    return execInTransaction({
+        "DELETE FROM absence WHERE etudiant_id = ?",
+        "DELETE FROM etudiant WHERE id = ?"
+    }, studentId, "Erreur suppression étudiant:");
+}
+
 // ---------------------------------------------------------------- Séance
 
 QList<Session> SqliteSessionRepository::findFrom(const QDate &from) {
     QList<Session> sessions;
     QSqlQuery query;
-    query.prepare(R"(
+    query.prepare(QString(R"(
     SELECT
     section.nom AS section_nom,
     module.nom AS module_nom,
@@ -318,10 +351,11 @@ QList<Session> SqliteSessionRepository::findFrom(const QDate &from) {
     JOIN module ON seance.module_id = module.id
     JOIN section_module ON section_module.module_id = module.id
     JOIN section ON section.id = section_module.section_id
-    WHERE seance.date >= ?
+    %1
     ORDER BY seance.date ASC
-    )");
-    query.addBindValue(from.toString(c_dateFormat));
+    )").arg(from.isValid() ? "WHERE seance.date >= ?" : ""));
+    if (from.isValid())
+        query.addBindValue(from.toString(c_dateFormat));
     if (!exec(query, "Erreur requête séances :"))
         return sessions;
     while (query.next()) {
@@ -352,6 +386,13 @@ int SqliteSessionRepository::insert(int moduleId, int typeId, const QDate &date,
     if (!exec(query, "Erreur lors de l'ajout de la séance:"))
         return -1;
     return query.lastInsertId().toInt();
+}
+
+bool SqliteSessionRepository::remove(int sessionId) {
+    return execInTransaction({
+        "DELETE FROM absence WHERE seance_id = ?",
+        "DELETE FROM seance WHERE id = ?"
+    }, sessionId, "Erreur suppression séance:");
 }
 
 int SqliteSessionRepository::count(int moduleId, const QList<int> &typeIds, const QDate &until) {

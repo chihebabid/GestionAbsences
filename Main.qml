@@ -40,7 +40,8 @@ ApplicationWindow {
                     //console.log("Item 1 clicked!")
                 },
                 "1": function () {
-                    console.log("Item 2 clicked!")
+                    mainDrawer.close()
+                    databaseManager.closeDatabase()
                 },
                 "2": function () {
                     mainDrawer.close()
@@ -202,6 +203,11 @@ ApplicationWindow {
         function onDatabaseReady() {            
             root.isDatabaseReady = true
             console.log("Base de données prête !")
+        }
+
+        function onDatabaseClosed() {
+            root.isDatabaseReady = false
+            console.log("Base de données fermée")
         }
     }
 }

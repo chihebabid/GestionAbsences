@@ -85,7 +85,23 @@ void StudentManager::importCSV(const QUrl &url,const int sectionId) {
 }
 
 void StudentManager::deleteSelected() {
-
+    auto &store {dal::dataStore()};
+    StudentModel* model = mModel();
+    bool deleted {false};
+    // Parcours en ordre inverse pour conserver la validité des indices
+    for (int row {model->rowCount() - 1}; row >= 0; --row) {
+        if (!model->isSelected(row))
+            continue;
+        if (!store.students().remove(model->getStudentId(row))) {
+            emit sError(store.lastError());
+            continue;
+        }
+        model->removeRow(row);
+        deleted = true;
+    }
+    if (deleted) {
+        emit sDeleted();
+    }
 }
 
 void StudentManager::updateStudent(int studentId, int column, const QVariant& value) {

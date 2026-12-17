@@ -117,6 +117,13 @@ bool StudentModel::updateStudentData(int studentId, int role, const QVariant& va
     return false;
 }
 
+bool StudentModel::isSelected(int row) const {
+    if (row < 0 || static_cast<size_t>(row) >= m_data.size())
+        return false;
+    auto student {std::dynamic_pointer_cast<Student>(m_data[row])};
+    return student && student->selected;
+}
+
 int StudentModel::getStudentId(int row) const {
     auto student {std::dynamic_pointer_cast<Student>(m_data[row])};
     return student->id;

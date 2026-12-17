@@ -11,6 +11,7 @@ public:
     bool exists(const QString &name) const override;
     bool open(const QString &name) override;
     bool create(const QString &name) override;
+    void close() override;
     bool isOpen() const override;
 private:
     void createSchema();
