@@ -1,30 +1,124 @@
 # 📘 Application de Gestion des Absences
 
-Une application en cours de développement permettant la **planification et la gestion des absences** des étudiants, réalisée avec **Qt 6.8.x** et **QML**.
+Une application de bureau permettant la **planification des séances** et la **gestion des absences** des étudiants, réalisée avec **Qt 6.8.x**, **QML** et **C++**, avec un stockage local **SQLite**.
 
 ## 🧰 Technologies utilisées
 
-- **Qt 6.8.x**
-- **QML (Qt Quick + Qt Quick Controls)**
-- **C++ (backend & modèle de données)**
-- **SQLite** (stockage local des données)
+- **Qt 6.8.x** (style Material)
+- **QML** (Qt Quick + Qt Quick Controls) pour l'interface
+- **C++ 17** pour les modèles de données et la logique métier
+- **SQLite** pour le stockage local, derrière une couche d'accès aux données indépendante du SGBD
+- **Qt Print Support** pour les exports PDF
 
-## ✨ Fonctionnalités principales (en cours)
+## ✨ Fonctionnalités
 
-- 🎓 Sélection de la **section**, **semestre** et **module**
+L'interface est organisée en onglets.
+
+### 🏠 Accueil : planification et appel
+
+- 🎓 Sélection de la **section**, du **semestre** et du **module**
 - ⏱️ Choix du **type de cours** (Cours, CI, TD, TP)
-- 📅 **Planification d’une séance** via une interface utilisateur fluide :
-  - Sélection de la **date** via un calendrier intégré
-  - Sélection de l’**heure de début** et de la **durée** avec incrément de 15 minutes
-- 🧑‍🎓 Chargement dynamique de la **liste des étudiants** d’une section
-- ✅ Préparation à la saisie d’**absences individuelles**
+- 📅 **Planification d'une séance** :
+  - **date** via un calendrier intégré
+  - **heure de début** et **durée** par pas de 15 minutes
+  - **répétition hebdomadaire** sur plusieurs semaines
+  - **détection des chevauchements** avec les autres séances de la section (confirmation demandée)
+- ✏️ **Report** d'une séance (nouvelle date et heure) et suppression
+- ✅ **Appel** : pour chaque étudiant, *Présent*, *Absent*, *Retard*, *Justifié* ou *Non marqué*
+- 🔎 Affichage optionnel des séances passées et recherche d'étudiants (nom, prénom, n° d'inscription)
+- 🖨️ Export PDF de la feuille d'absences d'une séance
 
-## 🚧 État du projet
+### 📊 Synthèse
 
-🟡 **En développement actif**  
-Certaines fonctionnalités sont encore en cours d’implémentation.
+- Tableau des absences par étudiant pour un module et des types de séances donnés
+- Pourcentages calculés sur les **séances effectuées** : passées **et pointées**. Les séances passées sans appel sont signalées.
+- Absences justifiées comptées à part (« +N J »)
+- **Double-clic sur un étudiant** : détail de ses séances avec un **camembert** de répartition (présent, absent, retard, justifié, non marqué), et saisie d'une **justification** avec note
+- **Export PDF** et **export CSV** (séparateur `;`, compatible Excel)
+- **Avertissement par e-mail** des étudiants au-dessus d'un seuil (ouvre le client de messagerie)
+
+### 📈 Statistiques
+
+Statistiques et courbes **par module** et **par section**, pour un semestre :
+
+- **Chiffres clés** : séances effectuées / planifiées, nombre d'étudiants, taux d'absence, étudiants au-dessus de 15 % et de 30 %
+- **Camembert** de répartition des présences
+- **Taux d'absence par module** (barres)
+- **Évolution du taux d'absence par séance** (courbe, seuils de 15 % et 30 %)
+- **Étudiants les plus absents** et **comparaison des sections**
+- **Export PDF** (A4 paysage) reprenant les graphiques affichés
+
+Taux d'absence = absences non justifiées / présences saisies, sur les séances passées. Les retards, les absences justifiées et les séances non pointées n'y comptent pas.
+
+### 🗂️ Gestion des sections, modules et étudiants
+
+- Ajout, renommage (édition directe dans la liste) et suppression avec confirmation
+- Un module est rattaché à une section, un semestre et une année universitaire
+- Ajout d'un étudiant ou **import CSV** d'une liste (voir ci-dessous)
+
+## 💾 Bases de données
+
+- Une base SQLite par année universitaire, nommée `abs_AAAA_AAAA.db` (ex. `abs_2026_2027.db`).
+- Les bases sont rangées dans le dossier de données de l'application :
+  - Linux : `~/.local/share/EnhanceTech/GestionAbsences/`
+  - Windows : `%APPDATA%\EnhanceTech\GestionAbsences\`
+  - macOS : `~/Library/Application Support/EnhanceTech/GestionAbsences/`
+- Au démarrage, la base de l'année universitaire en cours est ouverte. Si elle n'existe pas encore, l'application propose de la créer. Le menu permet d'**ouvrir** une autre base ou de **fermer** la base courante.
+- Le schéma est versionné (`PRAGMA user_version`) et mis à jour automatiquement.
+- Les clés étrangères sont activées (suppressions en cascade), et les opérations multiples sont faites dans des transactions.
+
+## 📥 Format de l'import CSV
+
+- La première ligne est un en-tête et elle est ignorée.
+- Le séparateur, `;` ou `,`, est détecté automatiquement.
+- Les champs peuvent être entre guillemets.
+- Colonnes : **inscription**, **nom**, **prénom**, **e-mail**. L'inscription et le nom sont obligatoires, l'e-mail est facultatif.
+
+```csv
+Inscription;Nom;Prénom;E-mail
+E001;Ben Ali;Sami;sami.benali@exemple.tn
+E002;Trabelsi;Amel;
+```
+
+L'import se fait en entier ou pas du tout. Si une ligne est en erreur, rien n'est importé et le message indique le numéro de la ligne. Les erreurs détectées sont : colonnes manquantes, numéro d'inscription en double dans le fichier ou déjà présent dans la base.
+
+## 🏗️ Architecture
+
+| Dossier | Rôle |
+|---|---|
+| `main.cpp`, `Main.qml` | Point d'entrée, fenêtre principale et onglets |
+| `dal/` | Couche d'accès aux données : entités, interfaces des dépôts (`repositories.h`) et point d'accès `dal::dataStore()` |
+| `dal/sqlite/` | Implémentation SQLite des dépôts |
+| `models/` | Modèles exposés au QML (sections, modules, séances, étudiants, synthèse, statistiques…) |
+| `managers/` | Services : ouverture des bases, étudiants et import CSV, impression et exports |
+| `planner/` | Planification des séances et détection des conflits |
+| `qml/` | Composants réutilisables (`MyButton`, `MyComboBox`, `MyDialog`, graphiques `MyPieChart`, `MyBarChart`, `MyLineChart`…) |
+| `ui/pages/` | Pages des onglets |
+| `ui/dialogs/`, `ui/components/` | Boîtes de dialogue et composants de mise en page |
+| `icons/`, `resources.qrc` | Ressources embarquées |
+
+Les modèles et les services ne dépendent que des interfaces de `dal/`. Pour changer de SGBD, il suffit d'écrire une nouvelle implémentation de `IDataStore` : l'interface et les modèles restent inchangés.
 
 ## ✅ Prérequis
 
-- Qt 6.8.x installé avec QtQuick, QtQuick.Controls, et Qt SQLite
+- Qt 6.8 ou plus récent, avec les modules Core, Qml, Quick, QuickControls2, Sql (pilote SQLite), PrintSupport et Svg
 - CMake 3.16+
+- Un compilateur C++ 17
+
+## 🔧 Compilation
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/chemin/vers/Qt/6.8.x/gcc_64
+cmake --build build
+./build/appGestionAbsences
+```
+
+Le projet peut aussi être ouvert directement dans **Qt Creator** (`CMakeLists.txt`).
+
+## 🚧 État du projet
+
+🟡 **En développement actif** : version 1.0.0 Alpha.
+
+## 📄 Licence
+
+Distribué sous licence **GNU GPL v3** (voir [LICENSE](LICENSE)).

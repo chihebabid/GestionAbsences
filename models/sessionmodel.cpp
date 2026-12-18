@@ -19,7 +19,7 @@ QVariant SessionModel::data(const QModelIndex &index, int role) const {
 
     switch (role) {
     case ValueRole:
-        return QString("%1 - %2 (%3) - %4 from %5 to %6").arg(s.section,s.module,s.type,s.date,s.start,am::calculateEndTime(s.start,s.duration.toInt()));
+        return QString("%1 - %2 (%3) - %4 de %5 à %6").arg(s.section,s.module,s.type,s.date,s.start,am::calculateEndTime(s.start,s.duration.toInt()));
     default:
         return {};
     }
