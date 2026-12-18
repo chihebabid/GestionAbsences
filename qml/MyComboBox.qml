@@ -127,7 +127,9 @@ ComboBox {
     delegate: ItemDelegate {
         width: control.width
         contentItem: Text {
-            text: control.textRole ? (Array.isArray(control.model) ? modelData[control.textRole] : model[control.textRole]) : modelData
+            // Texte calculé par ComboBox : convient à tout type de modèle
+            // (modèle C++, tableau de valeurs ou tableau d'objets avec textRole)
+            text: control.textAt(index)
             color: highlighted ? "#ffffff" : "#0078d4"
             font: control.font
             horizontalAlignment: Text.AlignLeft

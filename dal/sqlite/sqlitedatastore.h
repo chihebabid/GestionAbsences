@@ -36,6 +36,7 @@ public:
     IStudentRepository &students() override { return m_students; }
     ISessionRepository &sessions() override { return m_sessions; }
     IAbsenceRepository &absences() override { return m_absences; }
+    IStatisticsRepository &statistics() override { return m_statistics; }
     bool transaction(const std::function<bool()> &work) override;
     QString lastError() const override { return m_ctx.lastError; }
 private:
@@ -48,6 +49,7 @@ private:
     SqliteStudentRepository m_students;
     SqliteSessionRepository m_sessions;
     SqliteAbsenceRepository m_absences;
+    SqliteStatisticsRepository m_statistics;
 };
 
 #endif // SQLITEDATASTORE_H

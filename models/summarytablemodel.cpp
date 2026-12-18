@@ -139,6 +139,25 @@ QVariantList SummaryTableModel::absenceDetails(int row) const {
     return result;
 }
 
+QVariantList SummaryTableModel::presenceStats(int row) const {
+    QVariantList result;
+    if (row < 0 || row >= m_data.size())
+        return result;
+    QList<int> types;
+    for (const QVariant &id : m_type_ids)
+        types << id.toInt();
+    const auto counts {dal::dataStore().absences().countByPresence(m_data[row].id, m_module_id, types, QDate::currentDate())};
+    for (const PresenceCount &c : counts) {
+        result << QVariantMap{
+            {"presenceId", c.presenceId},
+            // L'état "non marqué" n'a pas de libellé dans la base
+            {"label", c.presenceId == PresenceId::Unmarked || c.presence.isEmpty() ? QString("Non marqué") : c.presence},
+            {"count", c.count}
+        };
+    }
+    return result;
+}
+
 bool SummaryTableModel::setAbsenceNote(int absenceId, const QString &note) {
     return dal::dataStore().absences().setNote(absenceId, note);
 }

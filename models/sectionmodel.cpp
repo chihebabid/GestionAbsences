@@ -77,6 +77,12 @@ void SectionModel::loadSections() {
     endResetModel();
 }
 
+void SectionModel::clear() {
+    beginResetModel();
+    m_sections.clear();
+    endResetModel();
+}
+
 void SectionModel::insertSection(const QString &nom) {
     if (nom.trimmed().isEmpty()) return;
 

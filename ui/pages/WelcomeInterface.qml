@@ -207,6 +207,11 @@ Rectangle {
             wModules.model.loadModulesForSection(sectionId, semestre)
             // Le module courant peut avoir changé sans signal (même indice)
             Qt.callLater(welcomeInterface.updateListeSeances)
+        } else {
+            // Aucune section (ex. toutes supprimées) : plus de modules ni de séances
+            wModules.model.loadModulesForSection(-1, -1)
+            sessionModel.clear()
+            deselectSession()
         }
     }
 
@@ -284,6 +289,8 @@ Rectangle {
                         id: wModules
                         selectFirst: true
                         Layout.fillWidth: true
+                        // Largeur indépendante du nom du module le plus long
+                        Layout.preferredWidth: 200
                         textRole: "name"
                         model: moduleModel
                         onCurrentIndexChanged: {
@@ -322,6 +329,10 @@ Rectangle {
                     MyTextField {
                         id: dateField
                         Layout.preferredWidth: 120
+                        // Rétrécit si la fenêtre est étroite
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 100
+                        Layout.maximumWidth: 120
                         text: Qt.formatDate(new Date(), "dd/MM/yyyy")
                         MouseArea {
                             anchors.fill: dateField
@@ -339,6 +350,10 @@ Rectangle {
                     MySpinBox {
                         id: timeSpin
                         Layout.preferredWidth: 120
+                        // Rétrécit si la fenêtre est étroite
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 100
+                        Layout.maximumWidth: 120
                         from: 8 * 60 // 08:00 en minutes
                         to: 18 * 60 // 18:00 en minutes
                         stepSize: 15 // Pas de 15 minutes
@@ -385,6 +400,10 @@ Rectangle {
                     MySpinBox {
                         id: dureeSpin
                         Layout.preferredWidth: 120
+                        // Rétrécit si la fenêtre est étroite
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 100
+                        Layout.maximumWidth: 120
                         from: 0 // 0 minute
                         to: 3 * 60 // 3 heures en minutes
                         stepSize: 15 // Pas de 15 minutes
@@ -407,27 +426,6 @@ Rectangle {
                         }
                         Component.onCompleted: {
                             value = 90
-                        }
-                    }
-
-                    // Répéter la séance chaque semaine
-                    CheckBox {
-                        id: chkRepeat
-                        text: "Répéter chaque semaine"
-                    }
-
-                    MySpinBox {
-                        id: repeatWeeks
-                        Layout.preferredWidth: 110
-                        enabled: chkRepeat.checked
-                        from: 2
-                        to: 20
-                        value: 14
-                        textFromValue: function (value, locale) {
-                            return value + " sem."
-                        }
-                        valueFromText: function (text, locale) {
-                            return parseInt(text)
                         }
                     }
 
@@ -473,6 +471,36 @@ Rectangle {
                                 })
                             }
                         }
+                    }
+                }
+
+                // Répéter la séance chaque semaine (ligne à part : la ligne précédente est déjà pleine)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    CheckBox {
+                        id: chkRepeat
+                        text: "Répéter chaque semaine"
+                    }
+
+                    MySpinBox {
+                        id: repeatWeeks
+                        Layout.preferredWidth: 120
+                        enabled: chkRepeat.checked
+                        from: 2
+                        to: 20
+                        value: 14
+                        textFromValue: function (value, locale) {
+                            return value + " sem."
+                        }
+                        valueFromText: function (text, locale) {
+                            return parseInt(text)
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
                     }
                 }
             }

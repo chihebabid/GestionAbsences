@@ -399,7 +399,7 @@ bool SqliteConnection::upgradeToV2() {
 SqliteDataStore::SqliteDataStore()
     : m_sections{m_ctx}, m_modules{m_ctx}, m_courseTypes{m_ctx},
       m_presences{m_ctx}, m_students{m_ctx}, m_sessions{m_ctx},
-      m_absences{m_ctx}
+      m_absences{m_ctx}, m_statistics{m_ctx}
 {}
 
 bool SqliteDataStore::transaction(const std::function<bool()> &work) {

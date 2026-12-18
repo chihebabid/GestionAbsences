@@ -34,6 +34,9 @@ Rectangle {
             let sectionId = sectionModel.getSectionId(sectionCombo.currentIndex)
             let semestre = semestreCombo.model[semestreCombo.currentIndex]
             moduleModel.loadModulesForSection(sectionId, semestre)
+        } else {
+            // Aucune section (ex. toutes supprimées) : plus de modules
+            moduleModel.loadModulesForSection(-1, -1)
         }
     }
 

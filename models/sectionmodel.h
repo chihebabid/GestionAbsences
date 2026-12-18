@@ -36,6 +36,8 @@ public:
     Q_INVOKABLE int getSectionId(int indexModel) const;
 public slots:
     void loadSections();
+    // Liste vide (base fermée)
+    void clear();
 signals:
     void errorOccurred(const QString &message);
     void selectedCountChanged();

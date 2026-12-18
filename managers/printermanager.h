@@ -17,6 +17,10 @@ public:
     void imprimerAbsenceSeance();
     void imprimerSynthese();
     void exporterSyntheseCsv();
+    // Statistiques : en-tête (titre, lignes d'information) puis une image par bloc
+    // (QImage ou résultat de grabToImage), en A4 paysage. Faux si annulé ou en cas d'erreur
+    Q_INVOKABLE bool exporterStatistiquesPdf(const QString &titre, const QStringList &infos,
+                                             const QVariantList &images);
     void setModel(QObject *);
 signals:
     void s_printAbsence();

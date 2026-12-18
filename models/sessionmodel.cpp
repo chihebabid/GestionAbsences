@@ -34,6 +34,11 @@ QHash<int, QByteArray> SessionModel::roleNames() const {
 
 void SessionModel::loadSessions() {
     beginResetModel();
+    if (m_cleared) {
+        m_data.clear();
+        endResetModel();
+        return;
+    }
     // Date invalide : toutes les séances, y compris les séances passées
     m_filter.from = m_include_past ? QDate{} : QDate::currentDate();
     m_data = dal::dataStore().sessions().find(m_filter);
@@ -77,6 +82,13 @@ void SessionModel::setFilter(const int sectionId, const int semestre, const int 
     m_filter.sectionId = sectionId;
     m_filter.semestre = semestre;
     m_filter.moduleId = moduleId;
+    m_current_index = -1;
+    m_cleared = false;
+    loadSessions();
+}
+
+void SessionModel::clear() {
+    m_cleared = true;
     m_current_index = -1;
     loadSessions();
 }

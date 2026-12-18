@@ -38,6 +38,8 @@ public:
     Q_INVOKABLE void reload();
     // Absences, retards et absences justifiées de l'étudiant affiché à la ligne row
     Q_INVOKABLE QVariantList absenceDetails(int row) const;
+    // Répartition des séances passées de l'étudiant affiché à la ligne row, par état de présence
+    Q_INVOKABLE QVariantList presenceStats(int row) const;
     Q_INVOKABLE bool setAbsenceNote(int absenceId, const QString &note);
     // Justifier (ou non) une absence ; la synthèse est recalculée
     Q_INVOKABLE bool setAbsenceJustified(int absenceId, bool justified);

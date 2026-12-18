@@ -60,22 +60,52 @@ Rectangle {
         title: "Absences de " + studentName
         // Dimensions selon la fenêtre (la page peut être de taille nulle si elle est masquée)
         width: Math.min((Overlay.overlay ? Overlay.overlay.width : 800) - 40, 760)
-        height: Math.min((Overlay.overlay ? Overlay.overlay.height : 600) - 40, 480)
+        height: Math.min((Overlay.overlay ? Overlay.overlay.height : 600) - 40, 640)
         cancelable: false
         acceptText: "Fermer"
         property int sourceRow: -1
         property string studentName: ""
+        // Répartition des séances par état : [{presenceId, label, count}]
+        property var stats: []
+        readonly property int statsTotal: stats.reduce((total, s) => total + s.count, 0)
+        // Mêmes couleurs que les pastilles de l'Accueil ; gris pour "non marqué"
+        readonly property var presenceColors: ({
+            1: "#9e9e9e",   // Non marqué
+            2: "#2e7d32",   // Présent
+            3: "#c62828",   // Absent
+            4: "#ef6c00",   // Retard
+            5: "#1565c0"    // Justifié
+        })
 
         function show(row, name) {
             sourceRow = row
             studentName = name
-            detailList.model = summaryTableModel.absenceDetails(row)
+            reloadDetails()
             open()
         }
+
+        // Liste et camembert à jour (ex. après justification d'une absence)
+        function reloadDetails() {
+            detailList.model = summaryTableModel.absenceDetails(sourceRow)
+            stats = summaryTableModel.presenceStats(sourceRow)
+        }
+
 
         ColumnLayout {
             anchors.fill: parent
             spacing: 6
+
+            // Camembert : répartition des séances passées de l'étudiant
+            MyPieChart {
+                Layout.fillWidth: true
+                title: detailDialog.statsTotal + " séance(s) passée(s)"
+                emptyText: "Aucune séance passée pour les types sélectionnés"
+                slices: detailDialog.stats.map(s => ({
+                    "label": s.label,
+                    "value": s.count,
+                    "color": detailDialog.presenceColors[s.presenceId] || "#757575"
+                }))
+            }
 
             Text {
                 visible: detailList.count === 0
@@ -122,7 +152,7 @@ Rectangle {
                             checked: modelData.presenceId === 5
                             onToggled: {
                                 if (summaryTableModel.setAbsenceJustified(modelData.absenceId, checked))
-                                    detailList.model = summaryTableModel.absenceDetails(detailDialog.sourceRow)
+                                    detailDialog.reloadDetails()
                             }
                         }
                         MyTextField {
@@ -171,6 +201,10 @@ Rectangle {
                     let semestre = semestreComboSynthese.model[semestreComboSynthese.currentIndex]
                     lModulesSynthese.model.loadModulesForSection(sectionId,
                                                                  semestre)
+                } else {
+                    // Aucune section (ex. toutes supprimées) : plus de modules ni de synthèse
+                    lModulesSynthese.model.loadModulesForSection(-1, -1)
+                    updateListeSeance()
                 }
             }
 

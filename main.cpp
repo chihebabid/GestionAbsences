@@ -74,13 +74,10 @@ int main(int argc, char *argv[])
         &app,
         []() { QCoreApplication::exit(-1); },
         Qt::QueuedConnection);
-    engine.loadFromModule("com.enhancetech.absences", "Main");
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&sectionModel,&SectionModel::loadSections);
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&courseTypeModel,&CourseTypeModel::load);
     // Les filtres de la base précédente ne s'appliquent plus
-    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&sessionModel,[&sessionModel]() {
-        sessionModel.setFilter(-1, -1, -1);
-    });
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&sessionModel,&SessionModel::clear);
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&presenceModel,&PresenceModel::loadFromDatabase);
     // Vider les listes qui dépendent d'une sélection faite dans la base précédente
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,&absenceModel,[&absenceModel]() {
@@ -92,6 +89,19 @@ int main(int argc, char *argv[])
     QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseReady,studentManager,[studentManager]() {
         studentManager->fetchForSection(-1);
     });
+    // Base fermée : ne rien garder de ses données (les pages sont recréées à la prochaine ouverture)
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseClosed,&sectionModel,&SectionModel::clear);
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseClosed,&sessionModel,&SessionModel::clear);
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseClosed,&summaryTableModel,[&summaryTableModel]() {
+        summaryTableModel.loadAbsencesListForModule(-1, {});
+    });
+    QObject::connect(&dbManager,&AbsenceDatabaseManager::databaseClosed,studentManager,[studentManager]() {
+        studentManager->mModel()->setStudents({});
+    });
+
+    // Chargé après les connexions ci-dessus : à l'ouverture d'une base, les modèles sont
+    // rechargés avant que Main.qml (son propre onDatabaseReady) ne crée les pages
+    engine.loadFromModule("com.enhancetech.absences", "Main");
     dbManager.initialize();
 
     // Impression les absences pour une séance

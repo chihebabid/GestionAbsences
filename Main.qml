@@ -145,6 +145,9 @@ ApplicationWindow {
                 text: "Synthèse"
             }
             TabButton {
+                text: "Statistiques"
+            }
+            TabButton {
                 text: "Gestion des Sections"
             }
             TabButton {
@@ -205,6 +208,9 @@ ApplicationWindow {
 
             Loader {
                 source: isDatabaseReady ? "ui/pages/Synthese.qml" : ""
+            }
+            Loader {
+                source: isDatabaseReady ? "ui/pages/Statistiques.qml" : ""
             }
 
             // Onglet 1

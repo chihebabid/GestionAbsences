@@ -15,5 +15,8 @@
         <file>qml/MyTableView.qml</file>
         <file>qml/MyDialog.qml</file>
         <file>qml/MyMessageDialog.qml</file>
+        <file>qml/MyPieChart.qml</file>
+        <file>qml/MyBarChart.qml</file>
+        <file>qml/MyLineChart.qml</file>
     </qresource>
 </RCC>

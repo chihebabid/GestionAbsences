@@ -577,6 +577,29 @@ QList<StudentAbsence> SqliteAbsenceRepository::summarize(int moduleId, const QLi
     return students;
 }
 
+QList<PresenceCount> SqliteAbsenceRepository::countByPresence(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) {
+    QList<PresenceCount> counts;
+    if (typeIds.isEmpty())
+        return counts;
+    QSqlQuery query;
+    query.prepare(R"(
+        SELECT a.presence_id, p.nom, COUNT(*)
+        FROM absence a
+        JOIN seance s ON s.id = a.seance_id
+        JOIN presence p ON p.id = a.presence_id
+        WHERE a.etudiant_id = ? AND s.module_id = ? AND s.date <= ?
+    )" + typeFilter("s.type_id", typeIds) + " GROUP BY a.presence_id, p.nom ORDER BY a.presence_id");
+    query.addBindValue(studentId);
+    query.addBindValue(moduleId);
+    query.addBindValue(until.toString(c_dateFormat));
+    bindTypeIds(query, typeIds);
+    if (!exec(query, "Erreur répartition des présences :"))
+        return counts;
+    while (query.next())
+        counts.append(PresenceCount{query.value(0).toInt(), query.value(1).toString(), query.value(2).toInt()});
+    return counts;
+}
+
 QList<AbsenceDetail> SqliteAbsenceRepository::findDetails(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) {
     QList<AbsenceDetail> details;
     if (typeIds.isEmpty())
@@ -615,4 +638,120 @@ bool SqliteAbsenceRepository::setNote(int absenceId, const QString &note) {
     query.addBindValue(note.trimmed().isEmpty() ? QVariant{} : QVariant{note.trimmed()});
     query.addBindValue(absenceId);
     return exec(query, "Erreur enregistrement de la note:");
+}
+
+// ---------------------------------------------------------------- Statistiques
+
+namespace {
+    // Décompte des états de présence de la table d'alias a
+    QString tallyColumns() {
+        return QString("COUNT(CASE WHEN a.presence_id = %1 THEN 1 END), "
+                       "COUNT(CASE WHEN a.presence_id = %2 THEN 1 END), "
+                       "COUNT(CASE WHEN a.presence_id = %3 THEN 1 END), "
+                       "COUNT(CASE WHEN a.presence_id = %4 THEN 1 END), "
+                       "COUNT(CASE WHEN a.presence_id = %5 THEN 1 END)")
+            .arg(PresenceId::Present).arg(PresenceId::Absent).arg(PresenceId::Late)
+            .arg(PresenceId::Excused).arg(PresenceId::Unmarked);
+    }
+
+    // Séances effectuées (colonne id de la séance) : au moins une présence saisie,
+    // même règle que ISessionRepository::count(..., onlyMarked)
+    QString doneColumn(const QString &sessionId) {
+        return QString("COUNT(DISTINCT CASE WHEN a.presence_id <> %1 THEN %2 END)")
+            .arg(PresenceId::Unmarked).arg(sessionId);
+    }
+}
+
+QList<StatRow> SqliteStatisticsRepository::fetch(const QString &request, const QVariantList &values) {
+    QList<StatRow> rows;
+    QSqlQuery query;
+    query.prepare(request);
+    for (const QVariant &value : values)
+        query.addBindValue(value);
+    if (!exec(query, "Erreur statistiques :"))
+        return rows;
+    while (query.next()) {
+        StatRow row;
+        row.id = query.value(0).toInt();
+        row.label = query.value(1).toString();
+        row.detail = query.value(2).toString();
+        row.sessions = query.value(3).toInt();
+        row.planned = query.value(4).toInt();
+        row.students = query.value(5).toInt();
+        row.tally = {query.value(6).toInt(), query.value(7).toInt(), query.value(8).toInt(),
+                     query.value(9).toInt(), query.value(10).toInt()};
+        row.past = query.value(11).toInt();
+        rows.append(row);
+    }
+    return rows;
+}
+
+QList<StatRow> SqliteStatisticsRepository::byModule(int sectionId, int semestre, const QDate &until) {
+    return fetch(QString(R"(
+        SELECT m.id, m.nom, '', %2,
+               (SELECT COUNT(*) FROM seance sp WHERE sp.module_id = m.id), 0, %1, COUNT(DISTINCT s.id)
+        FROM section_module sm
+        JOIN module m ON m.id = sm.module_id
+        LEFT JOIN seance s ON s.module_id = m.id AND s.date <= ?
+        LEFT JOIN absence a ON a.seance_id = s.id
+        WHERE sm.section_id = ? AND sm.semestre = ?
+        GROUP BY m.id, m.nom
+        ORDER BY m.nom COLLATE NOCASE
+    )").arg(tallyColumns(), doneColumn("s.id")), {until.toString(c_dateFormat), sectionId, semestre});
+}
+
+QList<StatRow> SqliteStatisticsRepository::bySection(int semestre, const QDate &until) {
+    return fetch(QString(R"(
+        SELECT se.id, se.nom, '', %2,
+               (SELECT COUNT(*) FROM seance sp JOIN section_module smp ON smp.module_id = sp.module_id
+                WHERE smp.section_id = se.id AND smp.semestre = ?),
+               (SELECT COUNT(*) FROM etudiant e WHERE e.section_id = se.id), %1, COUNT(DISTINCT s.id)
+        FROM section se
+        LEFT JOIN section_module sm ON sm.section_id = se.id AND sm.semestre = ?
+        LEFT JOIN seance s ON s.module_id = sm.module_id AND s.date <= ?
+        LEFT JOIN absence a ON a.seance_id = s.id
+        GROUP BY se.id, se.nom
+        ORDER BY se.nom COLLATE NOCASE
+    )").arg(tallyColumns(), doneColumn("s.id")), {semestre, semestre, until.toString(c_dateFormat)});
+}
+
+QList<StatRow> SqliteStatisticsRepository::bySession(int sectionId, int semestre, int moduleId, const QDate &until) {
+    QVariantList values {sectionId, semestre, until.toString(c_dateFormat)};
+    QString moduleFilter;
+    if (moduleId >= 0) {
+        moduleFilter = " AND s.module_id = ?";
+        values << moduleId;
+    }
+    return fetch(QString(R"(
+        SELECT s.id, s.date, m.nom || ' (' || t.libelle || ')', %3, 1, 0, %1, 1
+        FROM seance s
+        JOIN section_module sm ON sm.module_id = s.module_id
+        JOIN module m ON m.id = s.module_id
+        JOIN type_cours t ON t.id = s.type_id
+        LEFT JOIN absence a ON a.seance_id = s.id
+        WHERE sm.section_id = ? AND sm.semestre = ? AND s.date <= ?%2
+        GROUP BY s.id
+        ORDER BY s.date, s.heure_debut
+    )").arg(tallyColumns(), moduleFilter, doneColumn("s.id")), values);
+}
+
+QList<StatRow> SqliteStatisticsRepository::byStudent(int sectionId, int semestre, int moduleId, const QDate &until) {
+    QVariantList values {sectionId, semestre, until.toString(c_dateFormat)};
+    QString moduleFilter;
+    if (moduleId >= 0) {
+        moduleFilter = " AND sp.module_id = ?";
+        values << moduleId;
+    }
+    values << sectionId;
+    return fetch(QString(R"(
+        SELECT e.id, e.nom || ' ' || e.prenom, e.inscri, %3, 0, 0, %1, COUNT(DISTINCT a.seance_id)
+        FROM etudiant e
+        LEFT JOIN absence a ON a.etudiant_id = e.id AND a.seance_id IN (
+            SELECT sp.id FROM seance sp
+            JOIN section_module sm ON sm.module_id = sp.module_id
+            WHERE sm.section_id = ? AND sm.semestre = ? AND sp.date <= ?%2)
+        WHERE e.section_id = ?
+        GROUP BY e.id
+        ORDER BY e.nom COLLATE NOCASE, e.prenom COLLATE NOCASE
+    )").arg(tallyColumns(), moduleFilter, doneColumn("a.seance_id")), values);
 }

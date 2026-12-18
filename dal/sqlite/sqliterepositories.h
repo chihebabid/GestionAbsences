@@ -90,7 +90,21 @@ public:
     int setPresenceForSession(int sessionId, int presenceId, int fromPresenceId) override;
     QList<StudentAbsence> summarize(int moduleId, const QList<int> &typeIds, const QDate &until) override;
     QList<AbsenceDetail> findDetails(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) override;
+    QList<PresenceCount> countByPresence(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) override;
     bool setNote(int absenceId, const QString &note) override;
+};
+
+class SqliteStatisticsRepository : public IStatisticsRepository, protected SqliteRepository {
+public:
+    using SqliteRepository::SqliteRepository;
+    QList<StatRow> byModule(int sectionId, int semestre, const QDate &until) override;
+    QList<StatRow> bySection(int semestre, const QDate &until) override;
+    QList<StatRow> bySession(int sectionId, int semestre, int moduleId, const QDate &until) override;
+    QList<StatRow> byStudent(int sectionId, int semestre, int moduleId, const QDate &until) override;
+private:
+    // Exécute une requête dont les colonnes sont : id, libellé, détail, séances effectuées,
+    // planifiées, étudiants, le décompte des états (voir tallyColumns), puis les séances passées
+    QList<StatRow> fetch(const QString &request, const QVariantList &values);
 };
 
 #endif // SQLITEREPOSITORIES_H

@@ -25,6 +25,8 @@ public:
     Q_INVOKABLE bool removeSession(const int index);
     // Filtrer par section, semestre et module (-1 : pas de filtre), puis recharger
     Q_INVOKABLE void setFilter(const int sectionId, const int semestre, const int moduleId);
+    // Liste vide jusqu'au prochain setFilter (ex. aucune section sélectionnée)
+    Q_INVOKABLE void clear();
     // Indice de la séance d'identifiant id, -1 si elle n'est pas affichée
     Q_INVOKABLE int indexOfId(const int id) const;
     // Date (dd/MM/yyyy), heure de début et durée (minutes) de la séance affichée à index
@@ -42,6 +44,8 @@ private:
     int m_current_index {-1};
     bool m_include_past {false};
     SessionFilter m_filter;
+    // Vrai après clear() : un filtre à -1 signifierait « toutes les séances »
+    bool m_cleared {false};
 
 };
 

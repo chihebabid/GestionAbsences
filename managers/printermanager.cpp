@@ -4,6 +4,8 @@
 #include <QPrintDialog>
 #include <QFileDialog>
 #include <QPainter>
+#include <QImage>
+#include <QDate>
 #include <QSaveFile>
 #include <QTextStream>
 #include <QRegularExpression>
@@ -11,6 +13,13 @@
 #include <cmath>
 
 namespace {
+    // Image d'un bloc : QImage, ou résultat de grabToImage (propriété image)
+    QImage toImage(const QVariant &value) {
+        if (QObject *grab = value.value<QObject*>())
+            return grab->property("image").value<QImage>();
+        return value.value<QImage>();
+    }
+
     // Au moins une page, même pour une liste vide
     int pageCount(const qsizetype rows, const int linesPerPage) {
         return std::max(1, static_cast<int>(std::ceil(static_cast<double>(rows) / linesPerPage)));
@@ -475,3 +484,95 @@ void PrinterManager::drawFormattedText(int x, int y, const QString& format, cons
 }
 
 
+
+bool PrinterManager::exporterStatistiquesPdf(const QString &titre, const QStringList &infos,
+                                             const QVariantList &images) {
+    if (!preprint("Statistiques.pdf"))
+        return false;
+    m_printer.setPageOrientation(QPageLayout::Landscape);
+    m_printer.setDocName(titre);
+
+    // Polices
+    const QFont normalFont("Times", 10);
+    const QFont titleFont("Times", 16, QFont::Bold);
+
+    if (!m_painter.begin(&m_printer)) {
+        qDebug() << "Erreur lors de l'ouverture de l'imprimante";
+        return false;
+    }
+
+    const QRectF pageRect = m_printer.pageRect(QPrinter::DevicePixel);
+    const qreal pageWidth = pageRect.width();
+    const qreal pageHeight = pageRect.height();
+    // Les métriques suivent la résolution de l'imprimante
+    m_painter.setFont(normalFont);
+    const QFontMetricsF normalMetrics(m_painter.fontMetrics());
+    const qreal lineHeight = normalMetrics.height() + 4;
+    const qreal footerHeight = lineHeight * 1.5;
+    const qreal spacing = lineHeight / 2;
+
+    // Pagination : chaque bloc tient sur une page (réduit si nécessaire)
+    QList<int> pageOfBlock;
+    {
+        m_painter.setFont(titleFont);
+        qreal y = m_painter.fontMetrics().height() + 10 + infos.size() * lineHeight + spacing;
+        int page = 1;
+        for (const QVariant &v : images) {
+            const QImage image = toImage(v);
+            const qreal maxHeight = pageHeight - footerHeight;
+            qreal height = image.isNull() ? 0 : pageWidth * image.height() / image.width();
+            height = std::min(height, maxHeight);
+            if (y + height > maxHeight && y > 0) {
+                ++page;
+                y = 0;
+            }
+            pageOfBlock << page;
+            y += height + spacing;
+        }
+    }
+    const int totalPages = pageOfBlock.isEmpty() ? 1 : pageOfBlock.last();
+
+    auto drawFooter = [&](int page) {
+        m_painter.setFont(normalFont);
+        const QString footer = QString("Page %1 / %2").arg(page).arg(totalPages);
+        m_painter.drawText(QRectF(0, pageHeight - footerHeight, pageWidth, footerHeight),
+                           Qt::AlignHCenter | Qt::AlignBottom, footer);
+    };
+
+    // En-tête
+    qreal y = 0;
+    m_painter.setFont(titleFont);
+    const qreal titleHeight = m_painter.fontMetrics().height() + 10;
+    m_painter.drawText(QRectF(0, y, pageWidth, titleHeight), Qt::AlignHCenter | Qt::AlignTop, titre);
+    y += titleHeight;
+    m_painter.setFont(normalFont);
+    for (const QString &info : infos) {
+        m_painter.drawText(QRectF(0, y, pageWidth, lineHeight), Qt::AlignLeft | Qt::AlignVCenter, info);
+        y += lineHeight;
+    }
+    y += spacing;
+
+    // Blocs
+    int page = 1;
+    m_painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    for (int i {}; i < images.size(); ++i) {
+        const QImage image = toImage(images[i]);
+        if (image.isNull())
+            continue;
+        if (pageOfBlock[i] != page) {
+            drawFooter(page);
+            m_printer.newPage();
+            ++page;
+            y = 0;
+        }
+        const qreal maxHeight = pageHeight - footerHeight;
+        QSizeF size(pageWidth, pageWidth * image.height() / image.width());
+        if (size.height() > maxHeight)
+            size.scale(pageWidth, maxHeight, Qt::KeepAspectRatio);
+        m_painter.drawImage(QRectF(QPointF((pageWidth - size.width()) / 2, y), size), image);
+        y += size.height() + spacing;
+    }
+    drawFooter(page);
+
+    return m_painter.end();
+}

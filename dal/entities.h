@@ -81,6 +81,34 @@ struct AbsenceDetail {
     QString note;
 };
 
+// Nombre de séances d'un étudiant pour un état de présence
+struct PresenceCount {
+    int presenceId;
+    QString presence;
+    int count;
+};
+
+// Décompte des états de présence sur les séances passées
+struct PresenceTally {
+    int present {};
+    int absent {};
+    int late {};
+    int excused {};
+    int unmarked {};
+};
+
+// Ligne de statistiques : un module, une section, une séance ou un étudiant
+struct StatRow {
+    int id {-1};
+    QString label;      // Module, section, date de la séance (yyyy-MM-dd) ou nom de l'étudiant
+    QString detail;     // Module et type (séance), n° d'inscription (étudiant)
+    int sessions {};    // Séances effectuées : passées et pointées (au moins une présence saisie)
+    int past {};        // Séances passées, pointées ou non
+    int planned {};     // Séances planifiées (passées et à venir)
+    int students {};    // Étudiants (section)
+    PresenceTally tally;
+};
+
 // Critères de recherche des séances (-1 : pas de filtre)
 struct SessionFilter {
     QDate from;          // Invalide : pas de borne inférieure

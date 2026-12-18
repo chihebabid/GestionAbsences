@@ -117,10 +117,26 @@ public:
     virtual QList<StudentAbsence> summarize(int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
     // Absences, retards et absences justifiées de l'étudiant (mêmes critères), triés par date
     virtual QList<AbsenceDetail> findDetails(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
+    // Répartition des séances passées de l'étudiant par état de présence (y compris non marqué)
+    virtual QList<PresenceCount> countByPresence(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
     virtual bool setNote(int absenceId, const QString &note) = 0;
 };
 
 // Fabrique abstraite : regroupe la connexion et les dépôts d'un SGBD
+// Statistiques de présence sur les séances passées (jusqu'à until inclus)
+class IStatisticsRepository {
+public:
+    virtual ~IStatisticsRepository() = default;
+    // Par module de la section, pour le semestre
+    virtual QList<StatRow> byModule(int sectionId, int semestre, const QDate &until) = 0;
+    // Par section, pour le semestre
+    virtual QList<StatRow> bySection(int semestre, const QDate &until) = 0;
+    // Par séance, dans l'ordre chronologique (moduleId -1 : tous les modules de la section)
+    virtual QList<StatRow> bySession(int sectionId, int semestre, int moduleId, const QDate &until) = 0;
+    // Par étudiant de la section (moduleId -1 : tous les modules de la section)
+    virtual QList<StatRow> byStudent(int sectionId, int semestre, int moduleId, const QDate &until) = 0;
+};
+
 class IDataStore {
 public:
     virtual ~IDataStore() = default;
@@ -132,6 +148,7 @@ public:
     virtual IStudentRepository &students() = 0;
     virtual ISessionRepository &sessions() = 0;
     virtual IAbsenceRepository &absences() = 0;
+    virtual IStatisticsRepository &statistics() = 0;
     // Exécute work de façon atomique : validé si work renvoie true, annulé sinon
     virtual bool transaction(const std::function<bool()> &work) = 0;
     // Erreur de la dernière opération, vide si elle a réussi

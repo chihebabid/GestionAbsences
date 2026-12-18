@@ -22,7 +22,7 @@ qt_add_qml_module(appGestionAbsences
     RESOURCES resources.qrc
     QML_FILES
         Main.qml ui/pages/GestionSections.qml ui/pages/WelcomeInterface.qml ui/pages/GestionModules.qml ui/dialogs/AboutDialog.qml ui/components/DrawerItem.qml ui/components/Espacement.qml ui/dialogs/PopupDate.qml
-        ui/components/PageDrawer.qml ui/pages/GestionEtudiants.qml ui/pages/Synthese.qml
+        ui/components/PageDrawer.qml ui/pages/GestionEtudiants.qml ui/pages/Synthese.qml ui/pages/Statistiques.qml
     # Moved sources organized in folders
     SOURCES managers/absencedatabasemanager.h managers/absencedatabasemanager.cpp
     SOURCES misc/misc.h misc/misc.cpp
@@ -38,6 +38,7 @@ qt_add_qml_module(appGestionAbsences
     SOURCES models/studentfilterproxymodel.h models/studentfilterproxymodel.cpp
     SOURCES models/coursetypemodel.h models/coursetypemodel.cpp
     SOURCES models/sessionmodel.h models/sessionmodel.cpp
+    SOURCES models/statisticsmodel.h models/statisticsmodel.cpp
     # Couche d'accès aux données indépendante du SGBD
     SOURCES dal/entities.h dal/repositories.h dal/datastore.h dal/datastore.cpp
     # Implémentation SQLite
