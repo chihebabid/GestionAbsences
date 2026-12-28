@@ -1,28 +1,46 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import com.enhancetech.absences
 import "qrc:/qml/."
 
+// Choix d'une date ; les jours fériés et les vacances (préférences) sont signalés
 Popup {
-
+    id: popup
     width: 320
-    height: 360
+    height: 380
     modal: true
     focus: true
     anchors.centerIn: Overlay.overlay
     padding: 12
 
+    Overlay.modal: Rectangle { color: Theme.dim }
+
     // Même style que l'interface principale
     background: Rectangle {
-        color: "#ffffff"
+        color: Theme.surface
         radius: 5
-        border.color: "#0078d4"
+        border.color: Theme.accent
         border.width: 2
     }
+
+    // Date choisie, au format dd/MM/yyyy
+    signal dateSelected(string text)
 
     property date selectedDate: new Date()
     property int currentMonth: selectedDate.getMonth()
     property int currentYear: selectedDate.getFullYear()
+    // Français de Tunisie : la semaine commence le lundi
+    readonly property var calendarLocale: Qt.locale("fr_TN")
+
+    // Ouvrir sur la date text (dd/MM/yyyy), ou aujourd'hui si elle est invalide
+    function openAt(text) {
+        let parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text)
+        selectedDate = parts ? new Date(parts[3], parts[2] - 1, parts[1]) : new Date()
+        currentMonth = selectedDate.getMonth()
+        currentYear = selectedDate.getFullYear()
+        open()
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -37,29 +55,20 @@ Popup {
                 implicitHeight: 34
                 text: "<"
                 onClicked: {
-                    if (calendarPopup.currentMonth === 0) {
-                        calendarPopup.currentMonth = 11
-                        calendarPopup.currentYear--
+                    if (popup.currentMonth === 0) {
+                        popup.currentMonth = 11
+                        popup.currentYear--
                     } else {
-                        calendarPopup.currentMonth--
+                        popup.currentMonth--
                     }
                 }
             }
 
             Label {
-                text: {
-                    // Créez une date JS
-                    var date = new Date(calendarPopup.currentYear, calendarPopup.currentMonth, 1)
-
-                    // Utilisez Qt.locale() pour obtenir les paramètres régionaux de l'utilisateur
-                    var locale = Qt.locale()
-
-                    // Formatage selon la locale
-                    return date.toLocaleDateString(locale, "MMMM yyyy")
-                }
+                text: new Date(popup.currentYear, popup.currentMonth, 1).toLocaleDateString(popup.calendarLocale, "MMMM yyyy")
                 font.bold: true
                 font.pixelSize: 15
-                color: "#0078d4"
+                color: Theme.accent
                 Layout.alignment: Qt.AlignHCenter
             }
             MyButton {
@@ -67,11 +76,11 @@ Popup {
                 implicitHeight: 34
                 text: ">"
                 onClicked: {
-                    if (calendarPopup.currentMonth === 11) {
-                        calendarPopup.currentMonth = 0
-                        calendarPopup.currentYear++
+                    if (popup.currentMonth === 11) {
+                        popup.currentMonth = 0
+                        popup.currentYear++
                     } else {
-                        calendarPopup.currentMonth++
+                        popup.currentMonth++
                     }
                 }
             }
@@ -80,7 +89,7 @@ Popup {
         // Affichage des jours de la semaine
         DayOfWeekRow {
             Layout.fillWidth: true
-            locale: Qt.locale()
+            locale: popup.calendarLocale
         }
 
         // Grille des jours
@@ -89,14 +98,14 @@ Popup {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            month: calendarPopup.currentMonth
-            year: calendarPopup.currentYear
-            locale: Qt.locale()
+            month: popup.currentMonth
+            year: popup.currentYear
+            locale: popup.calendarLocale
 
             onClicked: (date) => {
-                calendarPopup.selectedDate = date
-                dateField.text=Qt.formatDate(date, "dd/MM/yyyy")
-                calendarPopup.close()
+                popup.selectedDate = date
+                popup.dateSelected(Qt.formatDate(date, "dd/MM/yyyy"))
+                popup.close()
             }
 
             delegate: Rectangle {
@@ -104,21 +113,27 @@ Popup {
                 width: 40
                 height: 40
                 radius: 5
-                readonly property bool isSelected: model.date.getDate() === calendarPopup.selectedDate.getDate()
-                       && model.date.getMonth() === calendarPopup.selectedDate.getMonth()
-                       && model.date.getFullYear() === calendarPopup.selectedDate.getFullYear()
-                color: isSelected ? "#0078d4" : (dayMouse.containsMouse ? "#e5f1fb" : "transparent")
-                border.color: isSelected || dayMouse.containsMouse ? "#0078d4" : "#d0d0d0"
+                readonly property bool isSelected: model.date.getDate() === popup.selectedDate.getDate()
+                       && model.date.getMonth() === popup.selectedDate.getMonth()
+                       && model.date.getFullYear() === popup.selectedDate.getFullYear()
+                // Vide si le jour est ouvré ; recalculé à l'ouverture (préférences modifiées)
+                readonly property string dayOff: popup.visible ? preferences.dayOffLabel(model.date) : ""
+                color: isSelected ? Theme.accentFill : (dayMouse.containsMouse ? Theme.hover : (dayOff !== "" ? Theme.dayOffSurface : "transparent"))
+                border.color: isSelected || dayMouse.containsMouse ? Theme.accent : Theme.border
                 border.width: 1
 
                 Text {
                     anchors.centerIn: parent
                     text: model.day
                     // Jours des mois voisins atténués
-                    color: dayCell.isSelected ? "#ffffff" : (model.month === grid.month ? "#0078d4" : "#a0a0a0")
+                    color: dayCell.isSelected ? Theme.accentText
+                         : (model.month !== grid.month ? Theme.textFaint : (dayCell.dayOff !== "" ? Theme.danger : Theme.accent))
                     font.pixelSize: 14
                     font.bold: model.date.getDay() === 0  // Mettre en gras le dimanche
                 }
+
+                ToolTip.visible: dayMouse.containsMouse && dayOff !== ""
+                ToolTip.text: dayOff
 
                 MouseArea {
                     id: dayMouse
@@ -130,4 +145,3 @@ Popup {
         }
     }
 }
-

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import com.enhancetech.absences
 
 // Histogramme horizontal : une barre par élément, libellé à gauche, valeur à droite
 // bars : [{label, value, color, detail, bold}] ; detail est affiché au survol
@@ -21,7 +22,7 @@ ColumnLayout {
     Text {
         visible: control.bars.length === 0
         text: control.emptyText
-        color: "#555555"
+        color: Theme.textMuted
         font.pixelSize: 14
     }
 
@@ -39,7 +40,7 @@ ColumnLayout {
                 elide: Text.ElideRight
                 font.pixelSize: 13
                 font.bold: modelData.bold === true
-                color: "#333333"
+                color: Theme.text
             }
 
             // Piste et barre
@@ -47,12 +48,12 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 18
                 radius: 3
-                color: "#eef3f8"
+                color: Theme.track
                 Rectangle {
                     height: parent.height
                     radius: 3
                     width: parent.width * Math.min(1, barRow.modelData.value / control.scaleMax)
-                    color: barRow.modelData.color || "#0078d4"
+                    color: barRow.modelData.color || Theme.accentFill
                     Behavior on width {
                         NumberAnimation {
                             duration: 200
@@ -71,7 +72,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignRight
                 text: modelData.value.toFixed(control.decimals) + control.suffix
                 font.pixelSize: 13
-                color: "#555555"
+                color: Theme.textMuted
             }
         }
     }

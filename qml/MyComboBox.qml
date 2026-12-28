@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 
 import QtQuick.Controls.Material
+import com.enhancetech.absences
 ComboBox {
     id: control
     font.pixelSize: 14
@@ -33,9 +34,9 @@ ComboBox {
     // Fond du ComboBox
     background: Rectangle {
         id: comboBackground
-        color: control.hovered && control.enabled ? "#0078d4" : "#ffffff"
+        color: control.hovered && control.enabled ? Theme.accentFill : Theme.surface
         radius: 5
-        border.color: control.activeFocus && control.enabled ? "#0078d4" : (control.enabled ? "#0078d4" : "#c0c0c0")
+        border.color: control.activeFocus && control.enabled ? Theme.accent : (control.enabled ? Theme.accent : Theme.disabled)
         border.width: control.activeFocus ? 3 : 2
 
         // Animation pour le changement de couleur
@@ -57,7 +58,8 @@ ComboBox {
     // Texte affiché (élément sélectionné)
     contentItem: Text {
         text: control.displayText
-        color: control.hovered && control.enabled ? "#ffffff" : (control.enabled ? "#0078d4" : "#c0c0c0")
+        elide: Text.ElideRight
+        color: control.hovered && control.enabled ? Theme.accentText : (control.enabled ? Theme.accent : Theme.disabled)
         horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
         font: control.font
@@ -75,13 +77,16 @@ ComboBox {
         contextType: "2d"
 
         onPaint: {
+            // Pas encore disponible (ex. liste dans une boîte de dialogue qui s'ouvre)
+            if (!context)
+                return
             context.reset()
             context.beginPath()
             context.moveTo(0, 0)
             context.lineTo(width / 2, height)
             context.lineTo(width, 0)
             context.closePath()
-            context.fillStyle = control.hovered && control.enabled ? "#ffffff" : (control.enabled ? "#0078d4" : "#c0c0c0")
+            context.fillStyle = control.hovered && control.enabled ? Theme.accentText : (control.enabled ? Theme.accent : Theme.disabled)
             context.fill()
         }
 
@@ -90,6 +95,10 @@ ComboBox {
             function onPressedChanged() { canvas.requestPaint() }
             function onHoveredChanged() { canvas.requestPaint() }
             function onEnabledChanged() { canvas.requestPaint() }
+        }
+        Connections {
+            target: Theme
+            function onDarkChanged() { canvas.requestPaint() }
         }
     }
 
@@ -116,8 +125,8 @@ ComboBox {
         }
 
         background: Rectangle {
-            color: "#ffffff"
-            border.color: "#0078d4"
+            color: Theme.surface
+            border.color: Theme.accent
             border.width: 2
             radius: 5
         }
@@ -130,14 +139,14 @@ ComboBox {
             // Texte calculé par ComboBox : convient à tout type de modèle
             // (modèle C++, tableau de valeurs ou tableau d'objets avec textRole)
             text: control.textAt(index)
-            color: highlighted ? "#ffffff" : "#0078d4"
+            color: highlighted ? Theme.accentText : Theme.accent
             font: control.font
             horizontalAlignment: Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
         }
         highlighted: control.highlightedIndex === index
         background: Rectangle {
-            color: highlighted ? "#0078d4" : "#ffffff"
+            color: highlighted ? Theme.accentFill : Theme.surface
             radius: 5
         }
     }

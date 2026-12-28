@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import com.enhancetech.absences
 
 // Camembert avec légende (nombre et pourcentage de chaque part)
 // slices : [{label, value, color}] ; les parts nulles sont ignorées
@@ -16,6 +17,10 @@ RowLayout {
 
     spacing: 24
     onVisibleSlicesChanged: pie.requestPaint()
+    Connections {
+        target: Theme
+        function onDarkChanged() { pie.requestPaint() }
+    }
 
     Canvas {
         id: pie
@@ -31,7 +36,7 @@ RowLayout {
             if (control.total === 0) {
                 ctx.beginPath()
                 ctx.arc(cx, cy, r, 0, 2 * Math.PI)
-                ctx.fillStyle = "#eeeeee"
+                ctx.fillStyle = Theme.track
                 ctx.fill()
                 return
             }
@@ -45,9 +50,9 @@ RowLayout {
                 ctx.closePath()
                 ctx.fillStyle = s.color
                 ctx.fill()
-                // Séparation blanche entre les parts
+                // Séparation entre les parts
                 if (control.visibleSlices.length > 1) {
-                    ctx.strokeStyle = "#ffffff"
+                    ctx.strokeStyle = Theme.surface
                     ctx.lineWidth = 2
                     ctx.stroke()
                 }
@@ -65,7 +70,7 @@ RowLayout {
             text: control.total > 0 ? control.title : control.emptyText
             font.pixelSize: 14
             font.bold: true
-            color: "#0078d4"
+            color: Theme.accent
         }
 
         Repeater {
@@ -80,6 +85,7 @@ RowLayout {
                     color: modelData.color
                 }
                 Text {
+                    color: Theme.text
                     Layout.preferredWidth: 90
                     text: modelData.label
                     font.pixelSize: 14
@@ -87,7 +93,7 @@ RowLayout {
                 Text {
                     text: modelData.value + "  (" + (100 * modelData.value / control.total).toFixed(1) + " %)"
                     font.pixelSize: 14
-                    color: "#555555"
+                    color: Theme.textMuted
                 }
             }
         }

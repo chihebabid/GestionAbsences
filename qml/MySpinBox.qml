@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 
 import QtQuick.Controls.Material
+import com.enhancetech.absences
 SpinBox {
     id: control
     font.pixelSize: 14
@@ -14,9 +15,9 @@ SpinBox {
     // Background
     background: Rectangle {
         id: spinBackground
-        color: control.hovered && control.enabled ? "#0078d4" : "#ffffff"
+        color: control.hovered && control.enabled ? Theme.accentFill : Theme.surface
         radius: 5
-        border.color: control.activeFocus && control.enabled ? "#0078d4" : (control.enabled ? "#0078d4" : "#c0c0c0")
+        border.color: control.activeFocus && control.enabled ? Theme.accent : (control.enabled ? Theme.accent : Theme.disabled)
         border.width: control.activeFocus ? 3 : 2
 
         Behavior on color { ColorAnimation { duration: 200 } }
@@ -27,7 +28,7 @@ SpinBox {
     // Text input
     contentItem: TextInput {
         text: control.textFromValue(control.value, control.locale)
-        color: control.hovered && control.enabled ? "#ffffff" : (control.enabled ? "#0078d4" : "#c0c0c0")
+        color: control.hovered && control.enabled ? Theme.accentText : (control.enabled ? Theme.accent : Theme.disabled)
         font: control.font
         horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
@@ -62,7 +63,7 @@ SpinBox {
                 context.lineTo(width / 2, 0)
                 context.lineTo(width, height)
                 context.closePath()
-                context.fillStyle = control.hovered && control.enabled ? "#ffffff" : (control.enabled ? "#0078d4" : "#c0c0c0")
+                context.fillStyle = control.hovered && control.enabled ? Theme.accentText : (control.enabled ? Theme.accent : Theme.disabled)
                 context.fill()
             }
 
@@ -70,6 +71,10 @@ SpinBox {
                 target: control
                 function onHoveredChanged() { upCanvas.requestPaint() }
                 function onEnabledChanged() { upCanvas.requestPaint() }
+            }
+            Connections {
+                target: Theme
+                function onDarkChanged() { upCanvas.requestPaint() }
             }
         }
 
@@ -104,7 +109,7 @@ SpinBox {
                 context.lineTo(width / 2, height)
                 context.lineTo(width, 0)
                 context.closePath()
-                context.fillStyle = control.hovered && control.enabled ? "#ffffff" : (control.enabled ? "#0078d4" : "#c0c0c0")
+                context.fillStyle = control.hovered && control.enabled ? Theme.accentText : (control.enabled ? Theme.accent : Theme.disabled)
                 context.fill()
             }
 
@@ -112,6 +117,10 @@ SpinBox {
                 target: control
                 function onHoveredChanged() { downCanvas.requestPaint() }
                 function onEnabledChanged() { downCanvas.requestPaint() }
+            }
+            Connections {
+                target: Theme
+                function onDarkChanged() { downCanvas.requestPaint() }
             }
         }
 

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 
 import QtQuick.Controls.Material
+import com.enhancetech.absences
 Button {
     font.pixelSize: 14
     leftPadding: 12
@@ -12,10 +13,10 @@ Button {
 
     background: Rectangle {
         id: buttonBackground
-        color: parent.hovered && parent.enabled ? "#0078d4" : "#ffffff"
+        color: parent.hovered && parent.enabled ? Theme.accentFill : Theme.surface
 
         radius: 5
-        border.color: parent.activeFocus && parent.enabled ? "#0078d4" : ( parent.enabled ? "#0078d4" : "#c0c0c0")
+        border.color: parent.activeFocus && parent.enabled ? Theme.accent : ( parent.enabled ? Theme.accent : Theme.disabled)
         border.width: parent.activeFocus ? 3 : 2
 
         // Animation pour le clic
@@ -36,7 +37,7 @@ Button {
 
     contentItem: Text {
         text: parent.text
-        color: parent.hovered && parent.enabled ? "#ffffff" : (parent.enabled ? "#0078d4" : "#c0c0c0")
+        color: parent.hovered && parent.enabled ? Theme.accentText : (parent.enabled ? Theme.accent : Theme.disabled)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         font: parent.font

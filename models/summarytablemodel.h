@@ -10,7 +10,7 @@
 class SummaryTableModel : public QAbstractTableModel
 {
     Q_OBJECT
-    enum Roles { InscriRole = Qt::UserRole + 1,LastNameRole, FirstNameRole,NbAbsenceRole,PercentageRole,JustifiedRole,MailRole };
+    enum Roles { InscriRole = Qt::UserRole + 1,LastNameRole, FirstNameRole,NbAbsenceRole,PercentageRole,JustifiedRole,MailRole,AbsenceTextRole };
     static constexpr int c_columncount {5};
 
     Q_PROPERTY(int nbSessions READ nbSessions WRITE setNbSessions NOTIFY nbSessionsChanged)
@@ -29,8 +29,10 @@ public:
     void setNbTotalSessions(const int);
     int nbTotalSessions() const;
     int nbUnmarkedSessions() const;
-    // Pourcentage d'absences sur les séances effectuées (0 si aucune séance)
-    double absencePercentage(const int nbAbsences) const;
+    // Pourcentage d'absences de l'étudiant, selon les règles des préférences (comme StatisticsModel)
+    double absencePercentage(const StudentAbsence &student) const;
+    // Absences en clair : nombre, heures (calcul en volume horaire), justifiées et retards (s'ils comptent)
+    QString absenceText(const StudentAbsence &student) const;
     am::Info_t getCurrentInfo() const;
     const QList<StudentAbsence> &getStudentList() const;
     const QString getCourseTypeList() const;
@@ -43,8 +45,15 @@ public:
     Q_INVOKABLE bool setAbsenceNote(int absenceId, const QString &note);
     // Justifier (ou non) une absence ; la synthèse est recalculée
     Q_INVOKABLE bool setAbsenceJustified(int absenceId, bool justified);
+    // Identifiant de l'étudiant de la ligne row, -1 si elle n'existe pas
+    Q_INVOKABLE int studentId(int row) const;
     // Adresses e-mail des étudiants dont le pourcentage d'absences dépasse threshold
     Q_INVOKABLE QStringList mailsAbove(double threshold) const;
+    // Mêmes étudiants, pour un message individuel : [{name, mail, rate}]
+    Q_INVOKABLE QVariantList studentsAbove(double threshold) const;
+    // Noms des étudiants au-delà de threshold sans adresse e-mail (absents des listes ci-dessus)
+    Q_INVOKABLE QStringList withoutMailAbove(double threshold) const;
+    // Copie ces adresses ; renvoie leur nombre (0 : presse-papiers inchangé)
     Q_INVOKABLE int copyMailsAbove(double threshold) const;
     Q_INVOKABLE QString moduleName() const;
 signals:

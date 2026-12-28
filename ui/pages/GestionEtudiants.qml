@@ -6,25 +6,29 @@ import QtQuick.Dialogs
 import com.enhancetech.absences
 import "qrc:/qml/."
 import "../components"
+import "../dialogs"
 
 
 Rectangle {
     id: gestionEtudiants
     color: "transparent"
 
+    // Bouton « Fiche » d'un étudiant, traité par Main.qml (semestre 0 : semestre en cours)
+    signal studentActivated(int studentId, int semestre)
+
     FileDialog {
         id: fileDialog
         title: "Choisir un fichier"
         nameFilters: ["Fichiers csv (*.csv)", "Tous les fichiers (*)"]
-        onAccepted: {
-            console.log("Fichier sélectionné :", selectedFile);
-            let sectionIndex = sectionCombo.currentIndex;
-            let sectionId = sectionModel.getSectionId(sectionIndex);
-            studentManager.importCSV(selectedFile, sectionId);
-        }
+        onAccepted: importDialog.show(selectedFile, sectionModel.getSectionId(sectionCombo.currentIndex),
+                                      sectionCombo.currentText)
         onRejected: {
             console.log("Sélection annulée");
         }
+    }
+
+    ImportStudentsDialog {
+        id: importDialog
     }
 
     // Recherche dans la liste des étudiants
@@ -178,7 +182,7 @@ Rectangle {
                 Text {
                     text: "Clic : modifier une cellule · Ctrl + clic : sélectionner l'étudiant"
                     font.pixelSize: 12
-                    color: "#555555"
+                    color: Theme.textMuted
                 }
 
                 // Tableau des étudiants (en-tête + lignes)
@@ -205,15 +209,15 @@ Rectangle {
                             Rectangle {
                                 width: myColumnEtudiants.columnWidths[index]
                                 height: parent.height
-                                color: "#0078d4"
-                                border.color: "#d0d0d0"
+                                color: Theme.accentFill
+                                border.color: Theme.border
                                 border.width: 1
                                 Text {
                                     anchors.centerIn: parent
                                     text: modelData
                                     font.pixelSize: 14
                                     font.bold: true
-                                    color: "#ffffff"
+                                    color: Theme.accentText
                                 }
                             }
                         }
@@ -235,9 +239,9 @@ Rectangle {
                         Component.onCompleted: if ("acceptedButtons" in this) acceptedButtons = Qt.NoButton
                         delegate: Rectangle {
                             implicitHeight: 40
-                            border.color: "#d0d0d0"
+                            border.color: Theme.border
                             border.width: 1
-                            color: model.selected ? "#87CEFA" : Qt.color("white")
+                            color: model.selected ? Theme.selection : Theme.surface
                             required property int row
                             // Valeur enregistrée de la cellule
                             readonly property string modelValue: {
@@ -259,7 +263,7 @@ Rectangle {
                                 background: null
                                 anchors.fill: parent
                                 anchors.margins: 0
-                                color: "black"
+                                color: Theme.text
                                 z: mouseSection.enabled ? 0 : 1  // Show when editing
                                 text: modelValue
                                 property bool cancelled: false
@@ -320,6 +324,14 @@ Rectangle {
                                         sectionField.selectAll();
                                     }
                                 }
+                            }
+
+                            // Fiche de l'étudiant, tous modules
+                            ReportButton {
+                                z: 2
+                                visible: column === 0 && mouseSection.enabled
+                                onClicked: gestionEtudiants.studentActivated(
+                                               studentManager.mModel.getStudentId(studentProxy.sourceRow(row)), 0)
                             }
                         }
                     }

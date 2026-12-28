@@ -6,7 +6,7 @@
 #include <QVariantList>
 
 // Statistiques de présence pour l'onglet Statistiques.
-// Taux d'absence = absences non justifiées / présences saisies (présent, absent, retard, justifié)
+// Taux d'absence : voir Preferences::absenceRate()
 class StatisticsModel : public QObject
 {
     Q_OBJECT
@@ -22,7 +22,7 @@ public:
     // Étudiants triés du plus absent au moins absent
     Q_INVOKABLE QVariantList studentStats(int sectionId, int semestre, int moduleId) const;
     // Chiffres clés de la sélection (moduleId -1 : tous les modules de la section) :
-    // sessions, past, planned, students, rate, above15, above30 et le décompte des états
+    // sessions, past, planned, students, rate, aboveWarning, aboveCritical et le décompte des états
     Q_INVOKABLE QVariantMap overview(int sectionId, int semestre, int moduleId) const;
 private:
     static QVariantMap toMap(const StatRow &row);

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
+import com.enhancetech.absences
 
 ItemDelegate {
     enabled: !isSpacer(index) && !isSeparator(index)
@@ -56,7 +57,7 @@ ItemDelegate {
     // Gestion du survol avec la couleur de surbrillance du système
     hoverEnabled: true
     background: Rectangle {
-        color: parent.hovered && !isSeparator(index) && !isSpacer(index) ? palette.highlight : "#ffffff"
+        color: parent.hovered && !isSeparator(index) && !isSpacer(index) ? palette.highlight : Theme.surface
         Behavior on color { ColorAnimation { duration: 200 } } // Transition fluide
     }
 
@@ -79,13 +80,13 @@ ItemDelegate {
         Rectangle {
             height: 0.5
             opacity: 0.20
-            color: "#000000"
+            color: Theme.text
             Layout.fillWidth: true
         }
 
         Label {
             opacity: 0.54
-            color: "#000000"
+            color: Theme.text
             font.pixelSize: 14
             font.weight: Font.Medium
             text: hasSeparatorText(index) ? model.get(index).separatorText : ""
@@ -113,7 +114,7 @@ ItemDelegate {
 
             Image {
                 smooth: true
-                opacity: parent.parent.hovered ? 1.0 : 0.54
+                opacity: parent.parent.hovered || Theme.dark ? 1.0 : 0.54
                 fillMode: Image.PreserveAspectFit
                 source: iconSource(index)
                 sourceSize: Qt.size(48, 48)

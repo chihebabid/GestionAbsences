@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Gestion des absences
+Comment=Planification des séances et gestion des absences des étudiants
+Exec=gestion-absences
+Icon=gestion-absences
+Terminal=false
+Categories=Education;
+StartupWMClass=appGestionAbsences

@@ -19,6 +19,28 @@ namespace {
         for (const int id : typeIds)
             query.addBindValue(id);
     }
+
+    // Décompte des états de présence (colonnes presence_id et duree), voir readTally()
+    QString tallyColumns(const QString &presence = "a.presence_id", const QString &duration = "s.duree") {
+        QStringList columns;
+        for (const int id : {PresenceId::Present, PresenceId::Absent, PresenceId::Late,
+                             PresenceId::Excused, PresenceId::Unmarked})
+            columns << QString("COUNT(CASE WHEN %1 = %2 THEN 1 END)").arg(presence).arg(id);
+        for (const int id : {PresenceId::Absent, PresenceId::Late})
+            columns << QString("COALESCE(SUM(CASE WHEN %1 = %2 THEN %3 END), 0)").arg(presence).arg(id).arg(duration);
+        columns << QString("COALESCE(SUM(CASE WHEN %1 <> %2 THEN %3 END), 0)").arg(presence).arg(PresenceId::Unmarked).arg(duration);
+        return columns.join(", ");
+    }
+
+    // Lit les 8 colonnes de tallyColumns() à partir de first
+    PresenceTally readTally(const QSqlQuery &query, const int first) {
+        PresenceTally t;
+        int column {first};
+        for (int *field : {&t.present, &t.absent, &t.late, &t.excused, &t.unmarked,
+                           &t.absentMinutes, &t.lateMinutes, &t.markedMinutes})
+            *field = query.value(column++).toInt();
+        return t;
+    }
 }
 
 bool SqliteRepository::exec(QSqlQuery &query, const char *context) const {
@@ -113,30 +135,33 @@ QList<Module> SqliteModuleRepository::findBySection(int sectionId, int semestre)
 
 bool SqliteModuleRepository::addToSection(const QString &nom, int sectionId, int anneeId, int semestre) {
     // Un module propre à chaque section : deux sections peuvent avoir un module de même nom
-    // sans partager ses séances (ni les supprimer ensemble)
-    QSqlQuery query;
-    query.prepare("INSERT INTO module (nom) VALUES (?)");
-    query.addBindValue(nom);
-    if (!exec(query, "Erreur insertion module :"))
-        return false;
-    const int moduleId {query.lastInsertId().toInt()};
+    // sans partager ses séances (ni les supprimer ensemble).
+    // Pas de module orphelin si l'association échoue : tout est créé, ou rien
+    return sqliteTransaction(m_ctx, [&]() {
+        QSqlQuery query;
+        query.prepare("INSERT INTO module (nom) VALUES (?)");
+        query.addBindValue(nom);
+        if (!exec(query, "Erreur insertion module :"))
+            return false;
+        const int moduleId {query.lastInsertId().toInt()};
 
-    // L'année référencée doit exister (clé étrangère)
-    query.prepare("INSERT OR IGNORE INTO annee_universitaire (id, annee) VALUES (?, ?)");
-    query.addBindValue(anneeId);
-    query.addBindValue(QString::number(anneeId));
-    if (!exec(query, "Erreur insertion annee_universitaire :"))
-        return false;
+        // L'année référencée doit exister (clé étrangère)
+        query.prepare("INSERT OR IGNORE INTO annee_universitaire (id, annee) VALUES (?, ?)");
+        query.addBindValue(anneeId);
+        query.addBindValue(QString::number(anneeId));
+        if (!exec(query, "Erreur insertion annee_universitaire :"))
+            return false;
 
-    query.prepare(R"(
-        INSERT INTO section_module (section_id, module_id, annee_id, semestre)
-        VALUES (?, ?, ?, ?)
-    )");
-    query.addBindValue(sectionId);
-    query.addBindValue(moduleId);
-    query.addBindValue(anneeId);
-    query.addBindValue(semestre);
-    return exec(query, "Erreur insertion section_module :");
+        query.prepare(R"(
+            INSERT INTO section_module (section_id, module_id, annee_id, semestre)
+            VALUES (?, ?, ?, ?)
+        )");
+        query.addBindValue(sectionId);
+        query.addBindValue(moduleId);
+        query.addBindValue(anneeId);
+        query.addBindValue(semestre);
+        return exec(query, "Erreur insertion section_module :");
+    });
 }
 
 bool SqliteModuleRepository::remove(int moduleId) {
@@ -313,6 +338,21 @@ bool SqliteStudentRepository::insert(const StudentRecord &student, int sectionId
     return exec(query, "Erreur insert étudiant:");
 }
 
+std::optional<StudentRecord> SqliteStudentRepository::find(int studentId) {
+    QSqlQuery query;
+    query.prepare(R"(
+        SELECT e.id, e.inscri, e.nom, COALESCE(e.prenom, ''), e.mail, se.nom
+        FROM etudiant e
+        LEFT JOIN section se ON se.id = e.section_id
+        WHERE e.id = ?
+    )");
+    query.addBindValue(studentId);
+    if (!exec(query, "Erreur requête étudiant:") || !query.next())
+        return std::nullopt;
+    return StudentRecord{query.value(0).toInt(), query.value(1).toString(), query.value(2).toString(),
+                         query.value(3).toString(), query.value(4).toString(), false, query.value(5).toString()};
+}
+
 bool SqliteStudentRepository::update(int studentId, StudentField field, const QString &value) {
     QString fieldName;
     switch (field) {
@@ -346,6 +386,18 @@ QList<Session> SqliteSessionRepository::find(const SessionFilter &filter) {
         conditions << "seance.date >= ?";
         values << filter.from.toString(c_dateFormat);
     }
+    if (filter.to.isValid()) {
+        conditions << "seance.date <= ?";
+        values << filter.to.toString(c_dateFormat);
+    }
+    if (filter.serieId >= 0) {
+        conditions << "seance.serie_id = ?";
+        values << filter.serieId;
+    }
+    if (filter.sessionId >= 0) {
+        conditions << "seance.id = ?";
+        values << filter.sessionId;
+    }
     if (filter.sectionId >= 0) {
         conditions << "section_module.section_id = ?";
         values << filter.sectionId;
@@ -367,7 +419,9 @@ QList<Session> SqliteSessionRepository::find(const SessionFilter &filter) {
     seance.heure_debut,
     seance.duree,
     seance.id,
-    type_cours.libelle
+    type_cours.libelle,
+    module.id, section.id, section_module.semestre, COALESCE(seance.serie_id, -1),
+    EXISTS (SELECT 1 FROM absence a WHERE a.seance_id = seance.id AND a.presence_id <> %2)
     FROM seance
     JOIN type_cours ON seance.type_id = type_cours.id
     JOIN module ON seance.module_id = module.id
@@ -375,7 +429,7 @@ QList<Session> SqliteSessionRepository::find(const SessionFilter &filter) {
     JOIN section ON section.id = section_module.section_id
     WHERE %1
     ORDER BY seance.date ASC, seance.heure_debut ASC
-    )").arg(conditions.join(" AND ")));
+    )").arg(conditions.join(" AND ")).arg(PresenceId::Unmarked));
     for (const QVariant &value : values)
         query.addBindValue(value);
     if (!exec(query, "Erreur requête séances :"))
@@ -389,43 +443,49 @@ QList<Session> SqliteSessionRepository::find(const SessionFilter &filter) {
         s.duration = query.value(4).toString();
         s.id      = query.value(5).toInt();
         s.type    = query.value(6).toString();
+        s.moduleId = query.value(7).toInt();
+        s.sectionId = query.value(8).toInt();
+        s.semestre = query.value(9).toInt();
+        s.serieId = query.value(10).toInt();
+        s.marked = query.value(11).toBool();
         sessions.append(s);
     }
     return sessions;
 }
 
-int SqliteSessionRepository::insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) {
+int SqliteSessionRepository::nextSerieId() {
+    QSqlQuery query;
+    query.prepare("SELECT COALESCE(MAX(serie_id), 0) + 1 FROM seance");
+    if (exec(query, "Erreur lecture des séries :") && query.next())
+        return query.value(0).toInt();
+    return -1;
+}
+
+int SqliteSessionRepository::insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration, int serieId) {
     QSqlQuery query;
     query.prepare(R"(
-        INSERT INTO seance (module_id, type_id, date, heure_debut, duree)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO seance (module_id, type_id, date, heure_debut, duree, serie_id)
+        VALUES (?, ?, ?, ?, ?, ?)
     )");
     query.addBindValue(moduleId);
     query.addBindValue(typeId);
     query.addBindValue(date.toString(c_dateFormat));
     query.addBindValue(startTime);
     query.addBindValue(duration);
+    query.addBindValue(serieId < 0 ? QVariant{} : QVariant{serieId});
     if (!exec(query, "Erreur lors de l'ajout de la séance:"))
         return -1;
     return query.lastInsertId().toInt();
 }
 
 bool SqliteSessionRepository::reschedule(int sessionId, const QDate &date, const QString &startTime, int duration) {
-    // La date est aussi recopiée dans les absences de la séance
-    return sqliteTransaction(m_ctx, [&]() {
-        QSqlQuery query;
-        query.prepare("UPDATE seance SET date = ?, heure_debut = ?, duree = ? WHERE id = ?");
-        query.addBindValue(date.toString(c_dateFormat));
-        query.addBindValue(startTime);
-        query.addBindValue(duration);
-        query.addBindValue(sessionId);
-        if (!exec(query, "Erreur reprogrammation de la séance:"))
-            return false;
-        query.prepare("UPDATE absence SET date = ? WHERE seance_id = ?");
-        query.addBindValue(date.toString(c_dateFormat));
-        query.addBindValue(sessionId);
-        return exec(query, "Erreur reprogrammation des absences:");
-    });
+    QSqlQuery query;
+    query.prepare("UPDATE seance SET date = ?, heure_debut = ?, duree = ? WHERE id = ?");
+    query.addBindValue(date.toString(c_dateFormat));
+    query.addBindValue(startTime);
+    query.addBindValue(duration);
+    query.addBindValue(sessionId);
+    return exec(query, "Erreur reprogrammation de la séance:");
 }
 
 bool SqliteSessionRepository::remove(int sessionId) {
@@ -485,24 +545,23 @@ ORDER BY etudiant.nom COLLATE NOCASE, etudiant.prenom COLLATE NOCASE )");
     return students;
 }
 
-bool SqliteAbsenceRepository::insert(int sessionId, int studentId, int presenceId, const QDate &date) {
+bool SqliteAbsenceRepository::insert(int sessionId, int studentId, int presenceId) {
     QSqlQuery query;
     query.prepare(R"(
-        INSERT INTO absence (seance_id, etudiant_id, presence_id, date)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO absence (seance_id, etudiant_id, presence_id)
+        VALUES (?, ?, ?)
     )");
     query.addBindValue(sessionId);
     query.addBindValue(studentId);
     query.addBindValue(presenceId);
-    query.addBindValue(date.toString(c_dateFormat));
     return exec(query, "Erreur lors de l'ajout d'une absence:");
 }
 
 int SqliteAbsenceRepository::insertMissing(int sessionId) {
     QSqlQuery query;
     query.prepare(R"(
-        INSERT INTO absence (seance_id, etudiant_id, presence_id, date)
-        SELECT DISTINCT s.id, e.id, ?, s.date
+        INSERT INTO absence (seance_id, etudiant_id, presence_id)
+        SELECT DISTINCT s.id, e.id, ?
         FROM seance s
         JOIN section_module sm ON sm.module_id = s.module_id
         JOIN etudiant e ON e.section_id = sm.section_id
@@ -526,9 +585,10 @@ bool SqliteAbsenceRepository::setPresence(int absenceId, int presenceId) {
 
 int SqliteAbsenceRepository::setPresenceForSession(int sessionId, int presenceId, int fromPresenceId) {
     QSqlQuery query;
-    query.prepare("UPDATE absence SET presence_id = ? WHERE seance_id = ? AND presence_id = ?");
+    query.prepare("UPDATE absence SET presence_id = ? WHERE seance_id = ? AND (presence_id = ? OR ? < 0)");
     query.addBindValue(presenceId);
     query.addBindValue(sessionId);
+    query.addBindValue(fromPresenceId);
     query.addBindValue(fromPresenceId);
     if (!exec(query, "Erreur UPDATE absences de la séance:"))
         return -1;
@@ -542,11 +602,10 @@ QList<StudentAbsence> SqliteAbsenceRepository::summarize(int moduleId, const QLi
     QSqlQuery query;
     query.prepare(QString(R"(
         SELECT e.id, e.inscri, e.nom, e.prenom, e.mail,
-               COUNT(CASE WHEN x.presence_id = ? THEN 1 END),
-               COUNT(CASE WHEN x.presence_id = ? THEN 1 END)
+               %2
         FROM etudiant e
         LEFT JOIN (
-            SELECT a.etudiant_id, a.presence_id
+            SELECT a.etudiant_id, a.presence_id, s.duree
             FROM absence a
             JOIN seance s ON s.id = a.seance_id
             WHERE s.module_id = ? AND s.date <= ? %1
@@ -554,9 +613,7 @@ QList<StudentAbsence> SqliteAbsenceRepository::summarize(int moduleId, const QLi
         WHERE e.section_id IN (SELECT section_id FROM section_module WHERE module_id = ?)
         GROUP BY e.id
         ORDER BY e.nom COLLATE NOCASE, e.prenom COLLATE NOCASE
-    )").arg(types));
-    query.addBindValue(PresenceId::Absent);
-    query.addBindValue(PresenceId::Excused);
+    )").arg(types, tallyColumns("x.presence_id", "x.duree")));
     query.addBindValue(moduleId);
     query.addBindValue(until.toString(c_dateFormat));
     bindTypeIds(query, typeIds);
@@ -570,8 +627,9 @@ QList<StudentAbsence> SqliteAbsenceRepository::summarize(int moduleId, const QLi
         e.lastName = query.value(2).toString();
         e.firstName = query.value(3).toString();
         e.mail = query.value(4).toString();
-        e.nbAbsences = query.value(5).toInt();
-        e.nbJustified = query.value(6).toInt();
+        e.tally = readTally(query, 5);
+        e.nbAbsences = e.tally.absent;
+        e.nbJustified = e.tally.excused;
         students.append(e);
     }
     return students;
@@ -632,6 +690,39 @@ QList<AbsenceDetail> SqliteAbsenceRepository::findDetails(int studentId, int mod
     return details;
 }
 
+QList<AbsenceDetail> SqliteAbsenceRepository::findDetailsForStudent(int studentId, int semestre, const QDate &until) {
+    QList<AbsenceDetail> details;
+    QSqlQuery query;
+    query.prepare(R"(
+        SELECT a.id, s.date, s.heure_debut, s.duree, t.libelle, a.presence_id, p.nom, COALESCE(a.note, ''), m.nom
+        FROM absence a
+        JOIN etudiant e ON e.id = a.etudiant_id
+        JOIN seance s ON s.id = a.seance_id
+        JOIN module m ON m.id = s.module_id
+        JOIN section_module sm ON sm.module_id = m.id AND sm.section_id = e.section_id AND sm.semestre = ?
+        JOIN type_cours t ON t.id = s.type_id
+        JOIN presence p ON p.id = a.presence_id
+        WHERE a.etudiant_id = ? AND s.date <= ? AND a.presence_id IN (?, ?, ?)
+        ORDER BY s.date, s.heure_debut, m.nom COLLATE NOCASE
+    )");
+    query.addBindValue(semestre);
+    query.addBindValue(studentId);
+    query.addBindValue(until.toString(c_dateFormat));
+    query.addBindValue(PresenceId::Absent);
+    query.addBindValue(PresenceId::Late);
+    query.addBindValue(PresenceId::Excused);
+    if (!exec(query, "Erreur détail des absences de l'étudiant :"))
+        return details;
+    while (query.next()) {
+        details.append(AbsenceDetail{query.value(0).toInt(), query.value(1).toString(),
+                                     query.value(2).toString(), query.value(3).toInt(),
+                                     query.value(4).toString(), query.value(5).toInt(),
+                                     query.value(6).toString(), query.value(7).toString(),
+                                     query.value(8).toString()});
+    }
+    return details;
+}
+
 bool SqliteAbsenceRepository::setNote(int absenceId, const QString &note) {
     QSqlQuery query;
     query.prepare("UPDATE absence SET note = ? WHERE id = ?");
@@ -643,17 +734,6 @@ bool SqliteAbsenceRepository::setNote(int absenceId, const QString &note) {
 // ---------------------------------------------------------------- Statistiques
 
 namespace {
-    // Décompte des états de présence de la table d'alias a
-    QString tallyColumns() {
-        return QString("COUNT(CASE WHEN a.presence_id = %1 THEN 1 END), "
-                       "COUNT(CASE WHEN a.presence_id = %2 THEN 1 END), "
-                       "COUNT(CASE WHEN a.presence_id = %3 THEN 1 END), "
-                       "COUNT(CASE WHEN a.presence_id = %4 THEN 1 END), "
-                       "COUNT(CASE WHEN a.presence_id = %5 THEN 1 END)")
-            .arg(PresenceId::Present).arg(PresenceId::Absent).arg(PresenceId::Late)
-            .arg(PresenceId::Excused).arg(PresenceId::Unmarked);
-    }
-
     // Séances effectuées (colonne id de la séance) : au moins une présence saisie,
     // même règle que ISessionRepository::count(..., onlyMarked)
     QString doneColumn(const QString &sessionId) {
@@ -678,9 +758,8 @@ QList<StatRow> SqliteStatisticsRepository::fetch(const QString &request, const Q
         row.sessions = query.value(3).toInt();
         row.planned = query.value(4).toInt();
         row.students = query.value(5).toInt();
-        row.tally = {query.value(6).toInt(), query.value(7).toInt(), query.value(8).toInt(),
-                     query.value(9).toInt(), query.value(10).toInt()};
-        row.past = query.value(11).toInt();
+        row.tally = readTally(query, 6);
+        row.past = query.value(14).toInt();
         rows.append(row);
     }
     return rows;
@@ -750,8 +829,51 @@ QList<StatRow> SqliteStatisticsRepository::byStudent(int sectionId, int semestre
             SELECT sp.id FROM seance sp
             JOIN section_module sm ON sm.module_id = sp.module_id
             WHERE sm.section_id = ? AND sm.semestre = ? AND sp.date <= ?%2)
+        LEFT JOIN seance s ON s.id = a.seance_id
         WHERE e.section_id = ?
         GROUP BY e.id
         ORDER BY e.nom COLLATE NOCASE, e.prenom COLLATE NOCASE
     )").arg(tallyColumns(), moduleFilter, doneColumn("a.seance_id")), values);
+}
+
+QList<StatRow> SqliteStatisticsRepository::byModuleForStudent(int studentId, int semestre, const QDate &until) {
+    return fetch(QString(R"(
+        SELECT m.id, m.nom, '', %2,
+               (SELECT COUNT(*) FROM seance sp WHERE sp.module_id = m.id), 0, %1, COUNT(DISTINCT s.id)
+        FROM etudiant e
+        JOIN section_module sm ON sm.section_id = e.section_id AND sm.semestre = ?
+        JOIN module m ON m.id = sm.module_id
+        LEFT JOIN seance s ON s.module_id = m.id AND s.date <= ?
+        LEFT JOIN absence a ON a.seance_id = s.id AND a.etudiant_id = e.id
+        WHERE e.id = ?
+        GROUP BY m.id, m.nom
+        ORDER BY m.nom COLLATE NOCASE
+    )").arg(tallyColumns(), doneColumn("s.id")), {semestre, until.toString(c_dateFormat), studentId});
+}
+
+QList<StudentModuleTally> SqliteStatisticsRepository::byStudentAndModule(const QDate &until) {
+    QList<StudentModuleTally> rows;
+    QSqlQuery query;
+    query.prepare(QString(R"(
+        SELECT e.id, m.id, e.nom || ' ' || COALESCE(e.prenom, ''), se.nom, m.nom, %1,
+               (SELECT MIN(sm.semestre) FROM section_module sm WHERE sm.module_id = m.id)
+        FROM absence a
+        JOIN seance s ON s.id = a.seance_id
+        JOIN etudiant e ON e.id = a.etudiant_id
+        JOIN section se ON se.id = e.section_id
+        JOIN module m ON m.id = s.module_id
+        WHERE s.date <= ?
+        GROUP BY e.id, m.id
+        HAVING COUNT(CASE WHEN a.presence_id IN (%2, %3) THEN 1 END) > 0
+        ORDER BY e.nom COLLATE NOCASE, e.prenom COLLATE NOCASE
+    )").arg(tallyColumns()).arg(PresenceId::Absent).arg(PresenceId::Late));
+    query.addBindValue(until.toString(c_dateFormat));
+    if (!exec(query, "Erreur absences par étudiant et module :"))
+        return rows;
+    while (query.next()) {
+        rows.append(StudentModuleTally{query.value(0).toInt(), query.value(1).toInt(), query.value(2).toString(),
+                                       query.value(3).toString(), query.value(4).toString(), readTally(query, 5),
+                                       query.value(13).toInt()});
+    }
+    return rows;
 }

@@ -34,6 +34,8 @@ public:
     Q_INVOKABLE void clearSelection();
     int selectedCount() const;
     Q_INVOKABLE int getSectionId(int indexModel) const;
+    Q_INVOKABLE int indexOfId(int id) const;
+    Q_INVOKABLE QStringList names() const;
 public slots:
     void loadSections();
     // Liste vide (base fermée)

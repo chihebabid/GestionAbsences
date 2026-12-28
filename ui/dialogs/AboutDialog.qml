@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import com.enhancetech.absences
 import "qrc:/qml/."
 
 MyDialog {
@@ -24,7 +25,7 @@ MyDialog {
         // Application Name
         Label {
             text: "Gestion des Absences"
-            color: "#0078d4"
+            color: Theme.accent
             font.pixelSize: 18
             font.bold: true
             Layout.alignment: Qt.AlignHCenter
@@ -32,14 +33,14 @@ MyDialog {
 
         // Version (optional, can be customized)
         Label {
-            text: "Version 1.0.0"
+            text: "Version 1.0.0 Alpha"
             font.pixelSize: 14
             Layout.alignment: Qt.AlignHCenter
         }
 
         // Project Details
         Label {
-            text: "Projet open-source sous licence LGPL3"
+            text: "Projet open-source sous licence GNU GPL v3"
             font.pixelSize: 12
             Layout.alignment: Qt.AlignHCenter
         }

@@ -1,5 +1,6 @@
 #include "summarytablemodel.h"
 #include "datastore.h"
+#include "preferences.h"
 #include <QClipboard>
 #include <QDate>
 #include <QGuiApplication>
@@ -27,16 +28,17 @@ QVariant SummaryTableModel::data(const QModelIndex &index, int role) const {
         case LastNameRole: return etud.lastName;
         case FirstNameRole: return etud.firstName;
         case NbAbsenceRole: return etud.nbAbsences;
-        case PercentageRole: return absencePercentage(etud.nbAbsences);
+        case PercentageRole: return absencePercentage(etud);
         case JustifiedRole: return etud.nbJustified;
         case MailRole: return etud.mail;
+        case AbsenceTextRole: return absenceText(etud);
         case Qt::DisplayRole:
             switch (index.column()) {
                 case 0: return etud.inscri;
                 case 1: return etud.lastName;
                 case 2: return etud.firstName;
                 case 3: return etud.nbAbsences;
-                case 4: return absencePercentage(etud.nbAbsences);
+                case 4: return absencePercentage(etud);
             }
     }
     return {};
@@ -47,7 +49,7 @@ QHash<int, QByteArray> SummaryTableModel::roleNames() const {
         {InscriRole, "inscri"}, {LastNameRole, "lastName"},
         {FirstNameRole, "firstName"},
         {NbAbsenceRole, "presence"}, {PercentageRole, "percentage"},
-        {JustifiedRole, "justified"}, {MailRole, "mail"}
+        {JustifiedRole, "justified"}, {MailRole, "mail"}, {AbsenceTextRole, "absenceText"}
     };
 }
 
@@ -169,18 +171,42 @@ bool SummaryTableModel::setAbsenceJustified(int absenceId, bool justified) {
     return true;
 }
 
+int SummaryTableModel::studentId(int row) const {
+    return row >= 0 && row < m_data.size() ? m_data[row].id : -1;
+}
+
 QStringList SummaryTableModel::mailsAbove(double threshold) const {
     QStringList mails;
     for (const StudentAbsence &e : m_data) {
-        if (!e.mail.trimmed().isEmpty() && absencePercentage(e.nbAbsences) > threshold)
+        if (!e.mail.trimmed().isEmpty() && absencePercentage(e) > threshold)
             mails << e.mail.trimmed();
     }
     return mails;
 }
 
+QVariantList SummaryTableModel::studentsAbove(double threshold) const {
+    QVariantList students;
+    for (const StudentAbsence &e : m_data) {
+        const double rate {absencePercentage(e)};
+        if (!e.mail.trimmed().isEmpty() && rate > threshold)
+            students << QVariantMap{{"name", e.lastName + " " + e.firstName}, {"mail", e.mail.trimmed()}, {"rate", rate}};
+    }
+    return students;
+}
+
+QStringList SummaryTableModel::withoutMailAbove(double threshold) const {
+    QStringList names;
+    for (const StudentAbsence &e : m_data) {
+        if (e.mail.trimmed().isEmpty() && absencePercentage(e) > threshold)
+            names << e.lastName + " " + e.firstName;
+    }
+    return names;
+}
+
 int SummaryTableModel::copyMailsAbove(double threshold) const {
     const QStringList mails {mailsAbove(threshold)};
-    QGuiApplication::clipboard()->setText(mails.join("; "));
+    if (!mails.isEmpty())
+        QGuiApplication::clipboard()->setText(mails.join("; "));
     return mails.size();
 }
 
@@ -188,8 +214,22 @@ QString SummaryTableModel::moduleName() const {
     return m_info.module;
 }
 
-double SummaryTableModel::absencePercentage(const int nbAbsences) const {
-    return nbSessions() ? (nbAbsences * 100.0) / nbSessions() : 0.0;
+double SummaryTableModel::absencePercentage(const StudentAbsence &student) const {
+    return Preferences::instance().absenceRate(student.tally);
+}
+
+QString SummaryTableModel::absenceText(const StudentAbsence &student) const {
+    const Preferences &preferences {Preferences::instance()};
+    QString text {QString::number(student.nbAbsences)};
+    if (preferences.hourly() && student.nbAbsences > 0) {
+        const int minutes {student.tally.absentMinutes};
+        text += QString(" (%1 h %2)").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'));
+    }
+    if (student.nbJustified > 0)
+        text += QString(" + %1 J").arg(student.nbJustified);
+    if (preferences.latePerAbsence() > 0 && student.tally.late > 0)
+        text += QString(" + %1 R").arg(student.tally.late);
+    return text;
 }
 
 am::Info_t SummaryTableModel::getCurrentInfo() const {

@@ -1,6 +1,7 @@
 #include "absencemodel.h"
 #include "datastore.h"
 #include <QDebug>
+#include <algorithm>
 using am::Etudiant;
 AbsenceModel::AbsenceModel(QObject *parent,SessionModel *s)
     : QAbstractTableModel{parent},m_seance{s}
@@ -74,6 +75,7 @@ void AbsenceModel::loadEtudiantsForSeance(const int seanceId) {
     }
     m_data = dal::dataStore().absences().findBySession(seanceId);
     endResetModel();
+    emit countsChanged();
     qDebug()<<"Size: "<<m_data.size();
 }
 
@@ -88,6 +90,7 @@ bool AbsenceModel::setPresence(int row, int presenceId) {
 
     m_data[row].presence = presenceId;
     emitRowChanged(row);
+    emit countsChanged();
     return true;
 }
 
@@ -103,7 +106,25 @@ int AbsenceModel::markUnmarked(int presenceId) {
             emitRowChanged(row);
         }
     }
+    emit countsChanged();
     return count;
+}
+
+bool AbsenceModel::resetPresences() {
+    // -1 : quel que soit l'état actuel
+    if (m_session_id < 0
+        || dal::dataStore().absences().setPresenceForSession(m_session_id, PresenceId::Unmarked, -1) < 0)
+        return false;
+    for (int row {}; row < m_data.size(); ++row) {
+        m_data[row].presence = PresenceId::Unmarked;
+        emitRowChanged(row);
+    }
+    emit countsChanged();
+    return true;
+}
+
+int AbsenceModel::count(int presenceId) const {
+    return std::count_if(m_data.cbegin(), m_data.cend(), [presenceId](const Etudiant &e) { return e.presence == presenceId; });
 }
 
 // Toute la ligne dépend de la présence (couleur des étudiants non marqués)

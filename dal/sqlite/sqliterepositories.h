@@ -65,6 +65,7 @@ public:
     using SqliteRepository::SqliteRepository;
     QList<StudentRecord> findBySection(int sectionId) override;
     QList<StudentRecord> findByModule(int moduleId) override;
+    std::optional<StudentRecord> find(int studentId) override;
     bool insert(const StudentRecord &student, int sectionId) override;
     bool update(int studentId, StudentField field, const QString &value) override;
     bool remove(int studentId) override;
@@ -74,7 +75,8 @@ class SqliteSessionRepository : public ISessionRepository, protected SqliteRepos
 public:
     using SqliteRepository::SqliteRepository;
     QList<Session> find(const SessionFilter &filter) override;
-    int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) override;
+    int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration, int serieId = -1) override;
+    int nextSerieId() override;
     bool remove(int sessionId) override;
     bool reschedule(int sessionId, const QDate &date, const QString &startTime, int duration) override;
     int count(int moduleId, const QList<int> &typeIds, const QDate &until = {}, bool onlyMarked = false) override;
@@ -84,12 +86,13 @@ class SqliteAbsenceRepository : public IAbsenceRepository, protected SqliteRepos
 public:
     using SqliteRepository::SqliteRepository;
     QList<am::Etudiant> findBySession(int sessionId) override;
-    bool insert(int sessionId, int studentId, int presenceId, const QDate &date) override;
+    bool insert(int sessionId, int studentId, int presenceId) override;
     int insertMissing(int sessionId) override;
     bool setPresence(int absenceId, int presenceId) override;
     int setPresenceForSession(int sessionId, int presenceId, int fromPresenceId) override;
     QList<StudentAbsence> summarize(int moduleId, const QList<int> &typeIds, const QDate &until) override;
     QList<AbsenceDetail> findDetails(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) override;
+    QList<AbsenceDetail> findDetailsForStudent(int studentId, int semestre, const QDate &until) override;
     QList<PresenceCount> countByPresence(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) override;
     bool setNote(int absenceId, const QString &note) override;
 };
@@ -101,9 +104,11 @@ public:
     QList<StatRow> bySection(int semestre, const QDate &until) override;
     QList<StatRow> bySession(int sectionId, int semestre, int moduleId, const QDate &until) override;
     QList<StatRow> byStudent(int sectionId, int semestre, int moduleId, const QDate &until) override;
+    QList<StatRow> byModuleForStudent(int studentId, int semestre, const QDate &until) override;
+    QList<StudentModuleTally> byStudentAndModule(const QDate &until) override;
 private:
     // Exécute une requête dont les colonnes sont : id, libellé, détail, séances effectuées,
-    // planifiées, étudiants, le décompte des états (voir tallyColumns), puis les séances passées
+    // planifiées, étudiants, le décompte des états (voir tallyColumns()), puis les séances passées
     QList<StatRow> fetch(const QString &request, const QVariantList &values);
 };
 

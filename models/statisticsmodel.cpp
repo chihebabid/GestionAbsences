@@ -1,5 +1,6 @@
 #include "statisticsmodel.h"
 #include "datastore.h"
+#include "preferences.h"
 #include <QDate>
 #include <algorithm>
 
@@ -8,12 +9,9 @@ StatisticsModel::StatisticsModel(QObject *parent)
 {}
 
 namespace {
-    int marked(const PresenceTally &t) {
-        return t.present + t.absent + t.late + t.excused;
-    }
+    // Règles de calcul choisies dans les préférences
     double rate(const PresenceTally &t) {
-        const int total {marked(t)};
-        return total ? 100.0 * t.absent / total : 0.0;
+        return Preferences::instance().absenceRate(t);
     }
 }
 
@@ -23,7 +21,7 @@ QVariantMap StatisticsModel::toMap(const StatRow &row) {
         {"sessions", row.sessions}, {"past", row.past}, {"planned", row.planned}, {"students", row.students},
         {"present", row.tally.present}, {"absent", row.tally.absent}, {"late", row.tally.late},
         {"excused", row.tally.excused}, {"unmarked", row.tally.unmarked},
-        {"marked", marked(row.tally)}, {"rate", rate(row.tally)}
+        {"marked", row.tally.marked()}, {"rate", rate(row.tally)}
     };
 }
 
@@ -72,23 +70,20 @@ QVariantMap StatisticsModel::overview(int sectionId, int semestre, int moduleId)
         sessions += row.sessions;
         past += row.past;
         planned += row.planned;
-        total.present += row.tally.present;
-        total.absent += row.tally.absent;
-        total.late += row.tally.late;
-        total.excused += row.tally.excused;
-        total.unmarked += row.tally.unmarked;
+        total += row.tally;
     }
     const auto students {stats.byStudent(sectionId, semestre, moduleId, today)};
     // Seuls les étudiants dont au moins une présence a été saisie
     auto above = [&students](double threshold) {
         return static_cast<int>(std::count_if(students.cbegin(), students.cend(), [threshold](const StatRow &s) {
-            return marked(s.tally) > 0 && rate(s.tally) > threshold;
+            return s.tally.marked() > 0 && rate(s.tally) > threshold;
         }));
     };
     return {
         {"sessions", sessions}, {"past", past}, {"planned", planned}, {"students", students.size()},
-        {"rate", rate(total)}, {"above15", above(15)}, {"above30", above(30)},
+        {"rate", rate(total)}, {"aboveWarning", above(Preferences::instance().warningThreshold())},
+        {"aboveCritical", above(Preferences::instance().criticalThreshold())},
         {"present", total.present}, {"absent", total.absent}, {"late", total.late},
-        {"excused", total.excused}, {"unmarked", total.unmarked}, {"marked", marked(total)}
+        {"excused", total.excused}, {"unmarked", total.unmarked}, {"marked", total.marked()}
     };
 }

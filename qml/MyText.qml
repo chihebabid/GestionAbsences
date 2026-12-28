@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 
 import QtQuick.Controls.Material
+import com.enhancetech.absences
 Rectangle {
     id: myTextRoot
     implicitWidth: textItem.implicitWidth + leftPadding + rightPadding
@@ -21,7 +22,7 @@ Rectangle {
     Text {
         id: textItem
         anchors.centerIn: parent
-        color:  "#0078d4"
+        color:  Theme.accent
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         font.pixelSize: 14

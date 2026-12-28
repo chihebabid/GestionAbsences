@@ -3,7 +3,7 @@
 #include "datastore.h"
 #include <QFile>
 #include <QSet>
-#include <QTextStream>
+#include <QStringDecoder>
 #include <QUrl>
 
 StudentManager::StudentManager(QObject *parent)
@@ -57,30 +57,36 @@ void StudentManager::fetchForSection(const int id_section) {
     m_model->setStudents(records);
 }
 
-void StudentManager::importCSV(const QUrl &url,const int sectionId) {
-    QString cheminFichier {QUrl(url).toLocalFile()};
-    QFile fichier(cheminFichier);
+QVariantMap StudentManager::previewCsv(const QUrl &url) {
+    m_pending.clear();
+    // Une liste d'étudiants est petite : ne pas charger un fichier choisi par erreur
+    constexpr qint64 maxSize {10 * 1024 * 1024};
+    QFile fichier(url.toLocalFile());
+    if (!fichier.open(QIODevice::ReadOnly) || fichier.size() > maxSize)
+        return {{"error", "Impossible de lire le fichier " + url.toLocalFile()}};
+    const QByteArray contenu {fichier.readAll()};
+    // Excel enregistre souvent les CSV avec l'encodage de Windows plutôt qu'en UTF-8
+    QStringDecoder utf8(QStringDecoder::Utf8);
+    QString texte {utf8(contenu)};
+    if (utf8.hasError())
+        texte = QString::fromLatin1(contenu);
 
-    if (!fichier.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qWarning() << "Impossible d’ouvrir le fichier :" << cheminFichier;
-        emit sError("Impossible d'ouvrir le fichier " + cheminFichier);
-        return ;
+    // Numéros déjà utilisés, toutes sections confondues
+    auto &store {dal::dataStore()};
+    QSet<QString> inscrisDeLaBase;
+    for (const Section &section : store.sections().findAll()) {
+        for (const StudentRecord &e : store.students().findBySection(section.id))
+            inscrisDeLaBase.insert(e.inscri);
     }
-    QTextStream flux(&fichier);
+
     bool premiereLigne = true;
     // Séparateur détecté sur l'entête : ";" (Excel en français) ou ","
     QChar separateur {','};
-    int nbLignes {};
     int numeroLigne {};
-    // Ligne en cause si l'import échoue
-    QString erreur;
     QSet<QString> inscrisDuFichier;
-    auto &store {dal::dataStore()};
-
-    // Tout le fichier est importé, ou rien en cas d'erreur
-    const bool ok {store.transaction([&]() {
-    while (!flux.atEnd()) {
-        QString ligne = flux.readLine().trimmed();
+    QVariantList lignes;
+    for (const QString &brute : texte.split('\n')) {
+        const QString ligne {brute.trimmed()};
         ++numeroLigne;
         if (ligne.isEmpty())
             continue;
@@ -96,45 +102,50 @@ void StudentManager::importCSV(const QUrl &url,const int sectionId) {
         // Ligne sans contenu (ex. ";;;" laissé par Excel)
         if (champs.join(QString{}).trimmed().isEmpty())
             continue;
-        if (champs.size() < 3 || champs[0].isEmpty() || champs[1].isEmpty()) {
-            erreur = QString("Ligne %1 : au moins trois colonnes attendues (inscription, nom, prénom), "
-                             "le numéro d'inscription et le nom étant obligatoires.").arg(numeroLigne);
-            return false;
-        }
 
-        StudentRecord e;
-        e.inscri = champs[0];
-        e.lastName = champs[1];
-        e.firstName = champs[2];
-        e.mail = champs.value(3);
-        if (inscrisDuFichier.contains(e.inscri)) {
-            erreur = QString("Ligne %1 : le numéro d'inscription %2 figure plusieurs fois dans le fichier.")
-                         .arg(numeroLigne).arg(e.inscri);
-            return false;
+        const StudentRecord e {0, champs.value(0), champs.value(1), champs.value(2), champs.value(3)};
+        QString erreur;
+        if (champs.size() < 3)
+            erreur = "Trois colonnes attendues au moins";
+        else if (e.inscri.isEmpty())
+            erreur = "Numéro d'inscription manquant";
+        else if (e.lastName.isEmpty())
+            erreur = "Nom manquant";
+        else if (inscrisDuFichier.contains(e.inscri))
+            erreur = "Numéro en double dans le fichier";
+        else if (inscrisDeLaBase.contains(e.inscri))
+            erreur = "Numéro déjà utilisé dans la base";
+        if (erreur.isEmpty()) {
+            inscrisDuFichier.insert(e.inscri);
+            m_pending << e;
         }
-        inscrisDuFichier.insert(e.inscri);
-        ++nbLignes;
-        // Enregistrement de l'étudiant
-        if (!store.students().insert(e, sectionId)) {
-            erreur = store.lastError().contains("UNIQUE", Qt::CaseInsensitive)
-                ? QString("Ligne %1 : le numéro d'inscription %2 est déjà utilisé par un étudiant de la base.")
-                      .arg(numeroLigne).arg(e.inscri)
-                : QString("Ligne %1 (n° d'inscription %2) : %3").arg(numeroLigne).arg(e.inscri, store.lastError());
-            return false;
-        }
-
+        lignes << QVariantMap{{"line", numeroLigne}, {"inscri", e.inscri}, {"nom", e.lastName},
+                              {"prenom", e.firstName}, {"mail", e.mail}, {"error", erreur}};
     }
-    return true;
-    })};
+    if (lignes.isEmpty())
+        return {{"error", "Aucun étudiant trouvé dans le fichier (colonnes attendues : inscription, nom, prénom, e-mail)."}};
+    return {{"error", ""}, {"rows", lignes}, {"valid", m_pending.size()}};
+}
 
-    fichier.close();
+bool StudentManager::importPreview(const int sectionId) {
+    auto &store {dal::dataStore()};
+    // Toutes les lignes valides sont importées, ou aucune en cas d'erreur
+    QString inscri;
+    const bool ok {sectionId >= 0 && store.transaction([&]() {
+        for (const StudentRecord &e : std::as_const(m_pending)) {
+            inscri = e.inscri;
+            if (!store.students().insert(e, sectionId))
+                return false;
+        }
+        return true;
+    })};
+    m_pending.clear();
     if (!ok) {
-        qWarning() << "Import CSV annulé :" << erreur << store.lastError();
-        emit sError("Import annulé, aucun étudiant ajouté.\n\n" + (erreur.isEmpty() ? store.lastError() : erreur));
-    } else if (nbLignes == 0) {
-        emit sError("Aucun étudiant trouvé dans le fichier (colonnes attendues : inscription, nom, prénom, e-mail).");
+        qWarning() << "Import CSV annulé :" << inscri << store.lastError();
+        emit sError("Import annulé, aucun étudiant ajouté.\n\nN° d'inscription " + inscri + " : " + store.lastError());
     }
     fetchForSection(sectionId);
+    return ok;
 }
 
 bool StudentManager::addStudent(const int sectionId, const QString &inscri, const QString &nom,
@@ -197,14 +208,20 @@ void StudentManager::updateStudent(int studentId, int column, const QVariant& va
         qWarning() << "Colonne non supportée pour update DB:" << column;
         return;
     }
+    // Mêmes règles que addStudent()
+    const QString text {value.toString().trimmed()};
+    if (text.isEmpty() && (field == StudentField::Inscri || field == StudentField::LastName)) {
+        emit sError("Le numéro d'inscription et le nom sont obligatoires.");
+        return;
+    }
     auto &store {dal::dataStore()};
-    if (!store.students().update(studentId, field, value.toString())) {
+    if (!store.students().update(studentId, field, text)) {
         qWarning() << "Erreur update étudiant ID" << studentId << "colonne" << column;
         emit sError(store.lastError());
         return;
     }
     StudentModel* model = mModel();
-    if (!model->updateStudentData(studentId, role, value)) {
+    if (!model->updateStudentData(studentId, role, text)) {
         qWarning() << "Étudiant non trouvé dans le modèle pour mise à jour:" << studentId;
     }
 }

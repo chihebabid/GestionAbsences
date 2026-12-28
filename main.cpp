@@ -10,6 +10,7 @@
 
 #include "presencemodel.h"
 #include "printermanager.h"
+#include "preferences.h"
 
 #include "summarytablemodel.h"
 #include "datastore.h"
@@ -59,6 +60,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
 
     engine.rootContext()->setContextProperty("databaseManager", &dbManager);
+    engine.rootContext()->setContextProperty("preferences", &Preferences::instance());
     engine.rootContext()->setContextProperty("sectionModel", &sectionModel);              
     engine.rootContext()->setContextProperty("courseTypeModel", &courseTypeModel);
     engine.rootContext()->setContextProperty("sessionModel", &sessionModel);

@@ -2,10 +2,17 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Shapes
+import com.enhancetech.absences
 
 
 Drawer {
     id: drawer
+
+    Overlay.modal: Rectangle { color: Theme.dim }
+
+    background: Rectangle {
+        color: Theme.surface
+    }
 
     //
     // Default size options
@@ -80,6 +87,13 @@ Drawer {
     property var actions
 
     //
+    // Liste secondaire sous les pages : [{path, name, folder}]
+    //
+    property string recentTitle: ""
+    property var recentItems: []
+    signal recentClicked(string path)
+
+    //
     // Main layout of the drawer
     //
     ColumnLayout {
@@ -128,14 +142,14 @@ Drawer {
                     }
 
                     Label {
-                        color: "#fff"
+                        color: Theme.accentText
                         text: iconTitle
                         font.weight: Font.Medium
                         font.pixelSize: 16
                     }
 
                     Label {
-                        color: "#fff"
+                        color: Theme.accentText
                         opacity: 0.87
                         text: iconSubtitle
                         font.pixelSize: 12
@@ -177,6 +191,32 @@ Drawer {
             }
 
             ScrollIndicator.vertical: ScrollIndicator { }
+        }
+
+        Label {
+            visible: drawer.recentItems.length > 0
+            text: drawer.recentTitle
+            leftPadding: 16
+            topPadding: 8
+            font.pixelSize: 12
+            font.bold: true
+            opacity: 0.7
+        }
+
+        Repeater {
+            model: drawer.recentItems
+            ItemDelegate {
+                Layout.fillWidth: true
+                implicitHeight: 34
+                text: modelData.name
+                font.pixelSize: 13
+                ToolTip.visible: hovered
+                ToolTip.text: modelData.folder
+                onClicked: {
+                    drawer.close()
+                    drawer.recentClicked(modelData.path)
+                }
+            }
         }
     }
 }

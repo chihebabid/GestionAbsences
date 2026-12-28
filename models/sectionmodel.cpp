@@ -145,3 +145,16 @@ int SectionModel::getSectionId(int indexModel) const {
     return m_sections[indexModel].id;
 }
 
+int SectionModel::indexOfId(int id) const {
+    for (int i {}; i < m_sections.size(); ++i)
+        if (m_sections[i].id == id)
+            return i;
+    return -1;
+}
+
+QStringList SectionModel::names() const {
+    QStringList names;
+    for (const Section &s : m_sections)
+        names << s.nom;
+    return names;
+}

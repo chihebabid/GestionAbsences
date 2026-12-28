@@ -31,6 +31,10 @@ public:
     virtual bool open(const QString &name) = 0;
     // Crée la base (schéma + données initiales) et l'ouvre
     virtual bool create(const QString &name) = 0;
+    // Supprime une base fermée (création abandonnée)
+    virtual bool drop(const QString &name) = 0;
+    // Copie cohérente de la base ouverte vers target, remplacé s'il existe
+    virtual bool backup(const QString &target) = 0;
     virtual void close() = 0;
     virtual bool isOpen() const = 0;
 };
@@ -78,6 +82,8 @@ public:
     virtual ~IStudentRepository() = default;
     virtual QList<StudentRecord> findBySection(int sectionId) = 0;
     virtual QList<StudentRecord> findByModule(int moduleId) = 0;
+    // Étudiant et nom de sa section
+    virtual std::optional<StudentRecord> find(int studentId) = 0;
     virtual bool insert(const StudentRecord &student, int sectionId) = 0;
     virtual bool update(int studentId, StudentField field, const QString &value) = 0;
     // Supprime l'étudiant et ses absences
@@ -90,7 +96,10 @@ public:
     // Séances répondant au filtre, triées par date
     virtual QList<Session> find(const SessionFilter &filter) = 0;
     // Renvoie l'identifiant de la séance créée, -1 en cas d'erreur
-    virtual int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration) = 0;
+    // serieId : série dont fait partie la séance (-1 : aucune), voir nextSerieId()
+    virtual int insert(int moduleId, int typeId, const QDate &date, const QString &startTime, int duration, int serieId = -1) = 0;
+    // Identifiant libre pour une nouvelle série, -1 en cas d'erreur
+    virtual int nextSerieId() = 0;
     // Supprime la séance et les absences associées
     virtual bool remove(int sessionId) = 0;
     // Reprogramme la séance (date, heure de début, durée)
@@ -104,12 +113,12 @@ class IAbsenceRepository {
 public:
     virtual ~IAbsenceRepository() = default;
     virtual QList<am::Etudiant> findBySession(int sessionId) = 0;
-    virtual bool insert(int sessionId, int studentId, int presenceId, const QDate &date) = 0;
+    virtual bool insert(int sessionId, int studentId, int presenceId) = 0;
     // Crée une absence non marquée pour chaque étudiant de la section qui n'en a pas encore
     // (étudiants inscrits après la planification). Renvoie le nombre créé, -1 en cas d'erreur
     virtual int insertMissing(int sessionId) = 0;
     virtual bool setPresence(int absenceId, int presenceId) = 0;
-    // Affecte presenceId aux absences de la séance dont l'état vaut fromPresenceId.
+    // Affecte presenceId aux absences de la séance dont l'état vaut fromPresenceId (-1 : toutes).
     // Renvoie le nombre d'absences modifiées, -1 en cas d'erreur
     virtual int setPresenceForSession(int sessionId, int presenceId, int fromPresenceId) = 0;
     // Étudiants de la section du module avec leurs absences (non justifiées / justifiées)
@@ -117,6 +126,8 @@ public:
     virtual QList<StudentAbsence> summarize(int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
     // Absences, retards et absences justifiées de l'étudiant (mêmes critères), triés par date
     virtual QList<AbsenceDetail> findDetails(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
+    // Mêmes états, pour tous les modules de la section de l'étudiant pendant le semestre
+    virtual QList<AbsenceDetail> findDetailsForStudent(int studentId, int semestre, const QDate &until) = 0;
     // Répartition des séances passées de l'étudiant par état de présence (y compris non marqué)
     virtual QList<PresenceCount> countByPresence(int studentId, int moduleId, const QList<int> &typeIds, const QDate &until) = 0;
     virtual bool setNote(int absenceId, const QString &note) = 0;
@@ -135,6 +146,10 @@ public:
     virtual QList<StatRow> bySession(int sectionId, int semestre, int moduleId, const QDate &until) = 0;
     // Par étudiant de la section (moduleId -1 : tous les modules de la section)
     virtual QList<StatRow> byStudent(int sectionId, int semestre, int moduleId, const QDate &until) = 0;
+    // Pour un étudiant, par module de sa section pour le semestre
+    virtual QList<StatRow> byModuleForStudent(int studentId, int semestre, const QDate &until) = 0;
+    // Étudiants ayant au moins une absence ou un retard, par module (toutes sections)
+    virtual QList<StudentModuleTally> byStudentAndModule(const QDate &until) = 0;
 };
 
 class IDataStore {

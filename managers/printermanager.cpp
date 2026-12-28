@@ -1,16 +1,23 @@
 #include "presencemodel.h"
 #include "summarytablemodel.h"
 #include "printermanager.h"
+#include "xlsxwriter.h"
+#include "datastore.h"
+#include "preferences.h"
+#include "studentreport.h"
 #include <QPrintDialog>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QPainter>
 #include <QImage>
 #include <QDate>
 #include <QSaveFile>
 #include <QTextStream>
 #include <QRegularExpression>
+#include <QSet>
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace {
     // Image d'un bloc : QImage, ou résultat de grabToImage (propriété image)
@@ -23,6 +30,15 @@ namespace {
     // Au moins une page, même pour une liste vide
     int pageCount(const qsizetype rows, const int linesPerPage) {
         return std::max(1, static_cast<int>(std::ceil(static_cast<double>(rows) / linesPerPage)));
+    }
+
+    // Largeurs des colonnes (en pixels) réparties sur tableWidth, proportionnelles à weights
+    QVector<int> columnWidths(const QVector<int> &weights, const int tableWidth) {
+        const int total {std::accumulate(weights.cbegin(), weights.cend(), 0)};
+        QVector<int> widths;
+        for (const int weight : weights)
+            widths << tableWidth * weight / total;
+        return widths;
     }
 }
 
@@ -59,8 +75,6 @@ void PrinterManager::imprimerAbsenceSeance() {
     const int lineHeight = normalMetrics.height() + 5;
     const int titleHeight = titleMetrics.height() + 10;
 
-    // Dimensions des colonnes (en pixels)
-    const QVector<int> colWidths = {120, 180, 180, 100};
     const QStringList headers = {"N° Inscription", "Nom", "Prénom", "Présence"};
     const auto& liste = model->getListeEtudiants();
 
@@ -70,6 +84,8 @@ void PrinterManager::imprimerAbsenceSeance() {
     const int pageHeight = pageRect.height();
     const int marginLeft = pageRect.left();
     const int marginTop = pageRect.top();
+    // Dimensions des colonnes : tableau sur toute la largeur, entre les marges
+    const QVector<int> colWidths {columnWidths({120, 180, 180, 100}, pageWidth - 2 * marginLeft)};
 
     // Calculer l'espace utilisable
     const int headerHeight = titleHeight + (4 * lineHeight); // Titre + 4 lignes d'info
@@ -79,10 +95,8 @@ void PrinterManager::imprimerAbsenceSeance() {
     const int totalPages = pageCount(liste.size(), linesPerPage);
 
 
-    if (!m_painter.begin(&m_printer)) {
-        qDebug() << "Erreur lors de l'ouverture de l'imprimante";
+    if (!beginPdf())
         return;
-    }
 
     int page = 1;
     int y = marginTop;
@@ -130,6 +144,8 @@ void PrinterManager::imprimerAbsenceSeance() {
             x += colWidths[i];
         }
         y += lineHeight;
+        // Les lignes et le pied de page ne sont pas en gras
+        m_painter.setFont(normalFont);
     };
 
     printHeader();
@@ -176,7 +192,7 @@ void PrinterManager::imprimerAbsenceSeance() {
                      pageHeight - 10,
                      footer);
 
-    m_painter.end();
+    endPdf();
 }
 
 
@@ -192,6 +208,7 @@ bool PrinterManager::preprint(const QString &file_name) {
     // Configuration de l'imprimante
     m_printer.setOutputFormat(QPrinter::PdfFormat);
     m_printer.setOutputFileName(filePath);
+    m_printer.setDocName(QFileInfo(filePath).completeBaseName());
     m_printer.setPageSize(QPageSize::A4);
     m_printer.setPageOrientation(QPageLayout::Portrait);
     m_printer.setFullPage(false); // Important pour respecter les marges
@@ -203,6 +220,22 @@ bool PrinterManager::preprint(const QString &file_name) {
     m_printer.setPageLayout(layout);
     return true;
 
+}
+
+bool PrinterManager::beginPdf() {
+    if (m_painter.begin(&m_printer))
+        return true;
+    emit errorOccurred("Impossible d'écrire le fichier :\n" + m_printer.outputFileName());
+    return false;
+}
+
+bool PrinterManager::endPdf() {
+    if (m_painter.end() && m_printer.printerState() != QPrinter::Error) {
+        emit infoOccurred("Export PDF", "Fichier enregistré :\n" + m_printer.outputFileName());
+        return true;
+    }
+    emit errorOccurred("L'export PDF a échoué :\n" + m_printer.outputFileName());
+    return false;
 }
 
 void PrinterManager::setModel(QObject *m) {
@@ -242,8 +275,6 @@ void PrinterManager::imprimerSynthese() {
     const int lineHeight = normalMetrics.height() + 5;
     const int titleHeight = titleMetrics.height() + 10;
 
-    // Dimensions des colonnes (en pixels)
-    const QVector<int> colWidths = {90, 160, 160, 115,115};
     const QStringList headers = {"N° Inscription", "Nom", "Prénom", "# des absences","% des absences"};
     const auto& liste = model->getStudentList();
 
@@ -253,20 +284,20 @@ void PrinterManager::imprimerSynthese() {
     const int pageHeight = pageRect.height();
     const int marginLeft = pageRect.left();
     const int marginTop = pageRect.top();
+    // Dimensions des colonnes : tableau sur toute la largeur, entre les marges
+    const QVector<int> colWidths {columnWidths({90, 160, 160, 115, 115}, pageWidth - 2 * marginLeft)};
 
     // Calculer l'espace utilisable
     const int headerHeight = titleHeight + (4 * lineHeight); // Titre + 4 lignes d'info
     const int footerHeight = lineHeight;
     const int usableHeight = pageHeight - headerHeight - footerHeight;
-    // Une ligne de plus réservée pour la légende "J"
-    const int linesPerPage = std::max(1, (usableHeight / lineHeight) - 5);
+    // Deux lignes de plus réservées pour la règle de calcul et la légende "J"
+    const int linesPerPage = std::max(1, (usableHeight / lineHeight) - 6);
     const int totalPages = pageCount(liste.size(), linesPerPage);
 
 
-    if (!m_painter.begin(&m_printer)) {
-        qDebug() << "Erreur lors de l'ouverture de l'imprimante";
+    if (!beginPdf())
         return;
-    }
 
     int page = 1;
     int y = marginTop;
@@ -310,7 +341,11 @@ void PrinterManager::imprimerSynthese() {
                                                                                                                         (model->nbTotalSessions()), " séance(s) planifiée(s)");
         y += lineHeight;
         m_painter.setFont(normalFont);
+        m_painter.drawText(marginLeft + 70, y + normalMetrics.ascent(), Preferences::instance().rateDefinition());
+        y += lineHeight;
         QString legende {"J : absences justifiées, non comptées dans le pourcentage"};
+        if (Preferences::instance().latePerAbsence() > 0)
+            legende += " ; R : retards";
         if (model->nbUnmarkedSessions() > 0)
             legende += QString(" ; %1 séance(s) passée(s) non pointée(s), non comptée(s)").arg(model->nbUnmarkedSessions());
         m_painter.drawText(marginLeft + 70, y + normalMetrics.ascent(), legende);
@@ -330,6 +365,8 @@ void PrinterManager::imprimerSynthese() {
             x += colWidths[i];
         }
         y += lineHeight;
+        // Les lignes et le pied de page ne sont pas en gras
+        m_painter.setFont(normalFont);
     };
 
     printHeader();
@@ -354,10 +391,8 @@ void PrinterManager::imprimerSynthese() {
         }
 
         const auto& e = liste[i];
-        QString absences {QString::number(e.nbAbsences)};
-        if (e.nbJustified)
-            absences += QString(" (+%1 J)").arg(e.nbJustified);
-        QStringList values = {e.inscri, e.lastName, e.firstName, absences,QString::number(model->absencePercentage(e.nbAbsences),'f',2)+" %"};
+        const QString absences {model->absenceText(e)};
+        QStringList values = {e.inscri, e.lastName, e.firstName, absences,QString::number(model->absencePercentage(e),'f',2)+" %"};
         int x = marginLeft;
         for (int j = 0; j < values.size(); ++j) {
             QRect cellRect(x, y, colWidths[j], lineHeight);
@@ -380,7 +415,7 @@ void PrinterManager::imprimerSynthese() {
                        footer);
 
 
-    m_painter.end();
+    endPdf();
 }
 
 void PrinterManager::exporterSyntheseCsv() {
@@ -404,7 +439,7 @@ void PrinterManager::exporterSyntheseCsv() {
 
     QSaveFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qWarning() << "Impossible d'écrire le fichier :" << filePath;
+        emit errorOccurred("Impossible d'écrire le fichier :\n" + filePath);
         return;
     }
     QTextStream out(&file);
@@ -414,17 +449,78 @@ void PrinterManager::exporterSyntheseCsv() {
     out << "Section;" << champ(info.section) << "\n"
         << "Module;" << champ(info.module) << " (" << model->getCourseTypeList() << ")\n"
         << "Séances effectuées;" << model->nbSessions() << ";Séances planifiées;" << model->nbTotalSessions()
-        << ";Séances passées non pointées;" << model->nbUnmarkedSessions() << "\n\n";
-    out << "N° Inscription;Nom;Prénom;E-mail;Absences;Absences justifiées;% des absences\n";
+        << ";Séances passées non pointées;" << model->nbUnmarkedSessions() << "\n"
+        << champ(Preferences::instance().rateDefinition()) << "\n\n";
+    out << "N° Inscription;Nom;Prénom;E-mail;Absences;Absences justifiées;% des absences;Retards;Heures d'absence\n";
     for (const auto &e : model->getStudentList()) {
         out << champ(e.inscri) << ';' << champ(e.lastName) << ';' << champ(e.firstName) << ';'
             << champ(e.mail) << ';' << e.nbAbsences << ';' << e.nbJustified << ';'
-            << QLocale(QLocale::French).toString(model->absencePercentage(e.nbAbsences), 'f', 2) << "\n";
+            << QLocale(QLocale::French).toString(model->absencePercentage(e), 'f', 2) << ';'
+            << e.tally.late << ';' << QLocale(QLocale::French).toString(e.tally.absentMinutes / 60.0, 'f', 2) << "\n";
     }
     out.flush();
     if (!file.commit()) {
-        qWarning() << "Erreur d'écriture du fichier :" << filePath;
+        emit errorOccurred("Erreur d'écriture du fichier :\n" + filePath);
+        return;
     }
+    emit infoOccurred("Export CSV", "Fichier enregistré :\n" + filePath);
+}
+
+bool PrinterManager::exporterSectionXlsx(int sectionId, int semestre, const QString &section) {
+    auto &store {dal::dataStore()};
+    const QList<Module> modules {store.modules().findBySection(sectionId, semestre)};
+    if (modules.isEmpty()) {
+        emit errorOccurred("Aucun module à exporter pour cette section et ce semestre.");
+        return false;
+    }
+    QString name {QString("Absences_%1_S%2.xlsx").arg(section).arg(semestre)};
+    name.replace(QRegularExpression("[\\\\/:*?\"<>|\\s]"), "_");
+    QString filePath = QFileDialog::getSaveFileName(nullptr, "Exporter en Excel", name, "Classeurs Excel (*.xlsx)");
+    if (filePath.isEmpty())
+        return false;
+    if (!filePath.endsWith(".xlsx", Qt::CaseInsensitive))
+        filePath += ".xlsx";
+
+    using am::Cell, am::CellStyle;
+    const Preferences &preferences {Preferences::instance()};
+    const QDate today {QDate::currentDate()};
+    QList<int> types;
+    for (const CourseType &t : store.courseTypes().findAll())
+        types << t.id;
+    QList<am::Sheet> sheets;
+    for (const Module &m : modules) {
+        am::Sheet sheet {m.nom, {}, {18, 22, 22, 32, 12, 12, 12, 12, 12, 16}};
+        const int past {store.sessions().count(m.id, types, today)};
+        const int marked {store.sessions().count(m.id, types, today, true)};
+        sheet.rows << QList<Cell>{{"Section"}, {section}}
+                   << QList<Cell>{{"Module"}, {m.nom}}
+                   << QList<Cell>{{"Semestre"}, {semestre}}
+                   << QList<Cell>{{"Séances effectuées"}, {marked}}
+                   << QList<Cell>{{"Séances planifiées"}, {store.sessions().count(m.id, types)}}
+                   << QList<Cell>{{"Séances sans appel"}, {past - marked}}
+                   << QList<Cell>{{"Situation au"}, {today.toString("dd/MM/yyyy")}}
+                   << QList<Cell>{{preferences.rateDefinition()}}
+                   << QList<Cell>{};
+        QList<Cell> header;
+        for (const char *title : {"N° Inscription", "Nom", "Prénom", "E-mail", "Présences", "Absences", "Justifiées",
+                                  "Retards", "% absences", "Heures d'absence"})
+            header << Cell{QString(title), CellStyle::Header};
+        sheet.rows << header;
+        for (const StudentAbsence &e : store.absences().summarize(m.id, types, today)) {
+            sheet.rows << QList<Cell>{{e.inscri}, {e.lastName}, {e.firstName}, {e.mail}, {e.tally.present}, {e.nbAbsences},
+                                      {e.nbJustified}, {e.tally.late}, {preferences.absenceRate(e.tally), CellStyle::Decimal},
+                                      {e.tally.absentMinutes / 60.0, CellStyle::Decimal}};
+        }
+        sheets << sheet;
+    }
+
+    QSaveFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly) || file.write(am::writeXlsx(sheets)) < 0 || !file.commit()) {
+        emit errorOccurred("Impossible d'écrire le fichier :\n" + filePath);
+        return false;
+    }
+    emit infoOccurred("Export Excel", QString("%1 module(s) exporté(s) :\n").arg(sheets.size()) + filePath);
+    return true;
 }
 
 template<typename... Args>
@@ -496,10 +592,8 @@ bool PrinterManager::exporterStatistiquesPdf(const QString &titre, const QString
     const QFont normalFont("Times", 10);
     const QFont titleFont("Times", 16, QFont::Bold);
 
-    if (!m_painter.begin(&m_printer)) {
-        qDebug() << "Erreur lors de l'ouverture de l'imprimante";
+    if (!beginPdf())
         return false;
-    }
 
     const QRectF pageRect = m_printer.pageRect(QPrinter::DevicePixel);
     const qreal pageWidth = pageRect.width();
@@ -574,5 +668,142 @@ bool PrinterManager::exporterStatistiquesPdf(const QString &titre, const QString
     }
     drawFooter(page);
 
-    return m_painter.end();
+    return endPdf();
+}
+
+bool PrinterManager::exporterFicheEtudiant(int studentId, int semestre, const QString &annee) {
+    const auto report {StudentReport::build(studentId, semestre)};
+    if (!report) {
+        emit errorOccurred("Étudiant introuvable.");
+        return false;
+    }
+    const StudentRecord &student {report->student};
+    const QString name {(student.lastName + " " + student.firstName).trimmed()};
+    if (!preprint(QString("Fiche_%1_S%2.pdf").arg(QString(name).replace(QRegularExpression("[/\\\\:*?\"<>|\\s]+"), "_")).arg(semestre)))
+        return false;
+    m_printer.setDocName("Fiche étudiant - " + name);
+    if (!beginPdf())
+        return false;
+
+    // Polices
+    const QFont normalFont("Times", 10);
+    const QFont boldFont("Times", 10, QFont::Bold);
+    const QFont titleFont("Times", 16, QFont::Bold);
+
+    const QRectF pageRect = m_printer.pageRect(QPrinter::DevicePixel);
+    const int marginLeft = pageRect.left();
+    const int marginTop = pageRect.top();
+    const int tableWidth = pageRect.width() - 2 * marginLeft;
+    m_painter.setFont(boldFont);
+    const int lineHeight = m_painter.fontMetrics().height() + 5;
+    // Bas de la zone utile, au-dessus du pied de page
+    const int bottom = pageRect.height() - 2 * lineHeight;
+    int page {1};
+    int y {marginTop};
+
+    auto footer = [&]() {
+        m_painter.setFont(normalFont);
+        m_painter.drawText(QRect(marginLeft, bottom + lineHeight / 2, tableWidth, lineHeight), Qt::AlignLeft, name + " - n° " + student.inscri);
+        m_painter.drawText(QRect(marginLeft, bottom + lineHeight / 2, tableWidth, lineHeight), Qt::AlignRight, QString("Page %1").arg(page));
+    };
+    auto newPage = [&]() {
+        footer();
+        m_printer.newPage();
+        ++page;
+        y = marginTop;
+    };
+    // Texte sur toute la largeur, sur plusieurs lignes si nécessaire
+    auto drawText = [&](const QFont &font, const QString &text, const int flags) {
+        m_painter.setFont(font);
+        const QRect needed {m_painter.boundingRect(QRect(marginLeft, y, tableWidth, bottom), flags | Qt::TextWordWrap, text)};
+        if (y + needed.height() > bottom)
+            newPage();
+        m_painter.setFont(font);
+        m_painter.drawText(QRect(marginLeft, y, tableWidth, needed.height()), flags | Qt::TextWordWrap, text);
+        y += std::max(needed.height(), lineHeight);
+    };
+    // Tableau : l'en-tête est répété en haut de chaque page, les textes trop longs sont coupés
+    auto drawTable = [&](const QStringList &headers, const QVector<int> &weights, const QSet<int> &leftColumns,
+                         const QList<QStringList> &rows, const bool lastRowBold) {
+        const QVector<int> widths {columnWidths(weights, tableWidth)};
+        auto drawRow = [&](const QStringList &values, const bool header, const bool bold) {
+            m_painter.setFont(bold ? boldFont : normalFont);
+            const QFontMetrics metrics {m_painter.fontMetrics()};
+            int x {marginLeft};
+            for (int i {}; i < values.size(); ++i) {
+                const QRect cell(x, y, widths[i], lineHeight);
+                if (header)
+                    m_painter.fillRect(cell, QColor("#f0f0f0"));
+                m_painter.drawRect(cell);
+                m_painter.drawText(cell.adjusted(4, 0, -4, 0), (leftColumns.contains(i) ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter,
+                                   metrics.elidedText(values[i], Qt::ElideRight, widths[i] - 8));
+                x += widths[i];
+            }
+            y += lineHeight;
+        };
+        // Au moins une ligne sous l'en-tête
+        if (y + 2 * lineHeight > bottom)
+            newPage();
+        drawRow(headers, true, true);
+        for (int i {}; i < rows.size(); ++i) {
+            if (y + lineHeight > bottom) {
+                newPage();
+                drawRow(headers, true, true);
+            }
+            drawRow(rows[i], false, lastRowBold && i == rows.size() - 1);
+        }
+        y += lineHeight / 2;
+    };
+
+    const Preferences &preferences {Preferences::instance()};
+    auto percent = [](const double rate) { return QLocale(QLocale::French).toString(rate, 'f', 1) + " %"; };
+
+    // Identité
+    drawText(titleFont, "Fiche individuelle d'assiduité", Qt::AlignHCenter);
+    y += lineHeight / 2;
+    drawText(boldFont, name, Qt::AlignLeft);
+    drawText(normalFont, "N° d'inscription : " + student.inscri, Qt::AlignLeft);
+    drawText(normalFont, "Section : " + student.section, Qt::AlignLeft);
+    if (!student.mail.trimmed().isEmpty())
+        drawText(normalFont, "E-mail : " + student.mail.trimmed(), Qt::AlignLeft);
+    drawText(normalFont, QString("Année universitaire %1, semestre %2. Situation au %3").arg(annee).arg(semestre)
+                             .arg(QDate::currentDate().toString("dd/MM/yyyy")), Qt::AlignLeft);
+    y += lineHeight / 2;
+
+    // Bilan par module
+    drawText(boldFont, "Bilan par module", Qt::AlignLeft);
+    auto tallyRow = [&](const QString &label, const PresenceTally &t) {
+        return QStringList{label, QString::number(t.marked()), QString::number(t.present), QString::number(t.absent),
+                           QString::number(t.excused), QString::number(t.late), StudentReport::hours(t.absentMinutes),
+                           percent(preferences.absenceRate(t))};
+    };
+    QList<QStringList> rows;
+    if (report->modules.isEmpty()) {
+        drawText(normalFont, "Aucun module pour ce semestre.", Qt::AlignLeft);
+    } else {
+        for (const StatRow &m : report->modules)
+            rows << tallyRow(m.label, m.tally);
+        rows << tallyRow("Total", report->total);
+        drawTable({"Module", "Séances", "Présent", "Absent", "Justifié", "Retard", "Heures abs.", "Taux"},
+                  {200, 58, 58, 55, 58, 52, 75, 60}, {0}, rows, true);
+        drawText(normalFont, preferences.rateDefinition() + ". Seules les séances dont l'appel a été fait sont comptées.", Qt::AlignLeft);
+        drawText(normalFont, QString("Seuil d'alerte : %1 %. Seuil critique : %2 %.").arg(preferences.warningThreshold())
+                                 .arg(preferences.criticalThreshold()), Qt::AlignLeft);
+    }
+    y += lineHeight / 2;
+
+    // Détail des absences et retards
+    drawText(boldFont, "Absences et retards", Qt::AlignLeft);
+    if (report->details.isEmpty()) {
+        drawText(normalFont, "Aucune absence ni aucun retard.", Qt::AlignLeft);
+    } else {
+        rows.clear();
+        for (const AbsenceDetail &d : report->details) {
+            rows << QStringList{QDate::fromString(d.date, "yyyy-MM-dd").toString("dd/MM/yyyy"),
+                                d.start + " - " + am::calculateEndTime(d.start, d.duration), d.module, d.type, d.presence, d.note};
+        }
+        drawTable({"Date", "Horaire", "Module", "Type", "État", "Justification"}, {75, 85, 160, 50, 60, 150}, {2, 5}, rows, false);
+    }
+    footer();
+    return endPdf();
 }

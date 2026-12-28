@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import com.enhancetech.absences
 
 // Message ou demande de confirmation, au style de l'interface principale
 MyDialog {
@@ -19,7 +20,7 @@ MyDialog {
             visible: control.text !== ""
             text: control.text
             wrapMode: Text.WordWrap
-            color: "#0078d4"
+            color: Theme.accent
             font.pixelSize: 15
             font.bold: true
         }
@@ -29,7 +30,7 @@ MyDialog {
             visible: control.informativeText !== ""
             text: control.informativeText
             wrapMode: Text.WordWrap
-            color: "#555555"
+            color: Theme.textMuted
             font.pixelSize: 14
         }
     }

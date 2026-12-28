@@ -2,17 +2,18 @@ import QtQuick
 import QtQuick.Controls
 
 import QtQuick.Controls.Material
+import com.enhancetech.absences
 TextField {
-    placeholderTextColor: "#888"
+    placeholderTextColor: Theme.textFaint
     font.pixelSize: 14
     leftPadding: 12
     rightPadding: 12
     topPadding: 9
     bottomPadding: 9
     background: Rectangle {
-        color: "#ffffff"
+        color: Theme.surface
         radius: 5
-        border.color: parent.enabled ? "#0078d4" : "#d0d0d0"
+        border.color: parent.enabled ? Theme.accent : Theme.border
         border.width: parent.activeFocus ? 3 : 2
     }
 }

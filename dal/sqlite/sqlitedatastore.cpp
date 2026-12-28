@@ -1,6 +1,7 @@
 #include "sqlitedatastore.h"
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QSqlQuery>
 #include <QSqlError>
@@ -10,7 +11,10 @@ namespace {
     // Version du schéma, mémorisée dans PRAGMA user_version
     // 1 : ON DELETE CASCADE, état de présence "Justifié"
     // 2 : un module par section (modules partagés séparés), note de justification des absences
-    constexpr int c_schemaVersion {2};
+    // 3 : une seule absence par séance et étudiant, date de l'absence supprimée (celle de la séance
+    //     fait foi), index, tables enseignant et enseignant_module supprimées (inutilisées),
+    //     série des séances répétées
+    constexpr int c_schemaVersion {4};
 
     struct TableDef {
         const char *name;
@@ -31,13 +35,6 @@ namespace {
             nom TEXT NOT NULL UNIQUE
         ))"},
 
-        // Enseignant
-        {"enseignant", R"((
-            id INTEGER PRIMARY KEY,
-            nom TEXT NOT NULL,
-            prenom TEXT
-        ))"},
-
         // Module
         {"module", R"((
             id INTEGER PRIMARY KEY,
@@ -55,16 +52,6 @@ namespace {
             FOREIGN KEY(module_id) REFERENCES module(id) ON DELETE CASCADE,
             FOREIGN KEY(annee_id) REFERENCES annee_universitaire(id),
             UNIQUE(section_id, module_id, annee_id, semestre)
-        ))"},
-
-        // Enseignant_Module
-        {"enseignant_module", R"((
-            id INTEGER PRIMARY KEY,
-            enseignant_id INTEGER NOT NULL,
-            section_module_id INTEGER NOT NULL,
-            FOREIGN KEY(enseignant_id) REFERENCES enseignant(id) ON DELETE CASCADE,
-            FOREIGN KEY(section_module_id) REFERENCES section_module(id) ON DELETE CASCADE,
-            UNIQUE(enseignant_id, section_module_id)
         ))"},
 
         // Étudiant : une section contenant des étudiants ne peut pas être supprimée
@@ -92,6 +79,7 @@ namespace {
             date TEXT NOT NULL,
             heure_debut TEXT NOT NULL,
             duree INTEGER NOT NULL,
+            serie_id INTEGER,
             FOREIGN KEY(module_id) REFERENCES module(id) ON DELETE CASCADE,
             FOREIGN KEY(type_id) REFERENCES type_cours(id)
         ))"},
@@ -102,7 +90,50 @@ namespace {
             nom TEXT NOT NULL
         ))"},
 
-        // Absence
+        // Absence : une seule par séance et étudiant (la date est celle de la séance)
+        {"absence", R"((
+            id INTEGER PRIMARY KEY,
+            seance_id INTEGER NOT NULL,
+            etudiant_id INTEGER NOT NULL,
+            presence_id INTEGER NOT NULL,
+            note TEXT,
+            FOREIGN KEY(seance_id) REFERENCES seance(id) ON DELETE CASCADE,
+            FOREIGN KEY(etudiant_id) REFERENCES etudiant(id) ON DELETE CASCADE,
+            FOREIGN KEY(presence_id) REFERENCES presence(id),
+            UNIQUE(seance_id, etudiant_id)
+        ))"},
+    };
+
+    // Index des clés étrangères et des filtres fréquents. absence(seance_id) et
+    // section_module(section_id) sont déjà couverts par l'index de leur contrainte UNIQUE
+    const QStringList c_indexes {
+        "CREATE INDEX IF NOT EXISTS idx_absence_etudiant ON absence(etudiant_id)",
+        "CREATE INDEX IF NOT EXISTS idx_seance_module_date ON seance(module_id, date)",
+        "CREATE INDEX IF NOT EXISTS idx_etudiant_section ON etudiant(section_id)",
+        "CREATE INDEX IF NOT EXISTS idx_section_module_module ON section_module(module_id)",
+        "CREATE INDEX IF NOT EXISTS idx_seance_serie ON seance(serie_id)",
+    };
+
+    // Tables modifiées depuis la version 1 : définitions d'origine, pour la mise à jour vers cette version
+    const TableDef c_tablesV1[] {
+        {"seance", R"((
+            id INTEGER PRIMARY KEY,
+            module_id INTEGER NOT NULL,
+            type_id INTEGER NOT NULL,
+            date TEXT NOT NULL,
+            heure_debut TEXT NOT NULL,
+            duree INTEGER NOT NULL,
+            FOREIGN KEY(module_id) REFERENCES module(id) ON DELETE CASCADE,
+            FOREIGN KEY(type_id) REFERENCES type_cours(id)
+        ))"},
+        {"enseignant_module", R"((
+            id INTEGER PRIMARY KEY,
+            enseignant_id INTEGER NOT NULL,
+            section_module_id INTEGER NOT NULL,
+            FOREIGN KEY(enseignant_id) REFERENCES enseignant(id) ON DELETE CASCADE,
+            FOREIGN KEY(section_module_id) REFERENCES section_module(id) ON DELETE CASCADE,
+            UNIQUE(enseignant_id, section_module_id)
+        ))"},
         {"absence", R"((
             id INTEGER PRIMARY KEY,
             seance_id INTEGER NOT NULL,
@@ -131,6 +162,15 @@ namespace {
                 return t.columns;
         }
         return "";
+    }
+
+    // Définition d'une table en version 1
+    const char *columnsOfV1(const QString &table) {
+        for (const TableDef &t : c_tablesV1) {
+            if (table == t.name)
+                return t.columns;
+        }
+        return columnsOf(table);
     }
 
     // Données initiales
@@ -207,7 +247,16 @@ bool SqliteConnection::open(const QString &name) {
         qWarning() << "Erreur activation des clés étrangères :" << query.lastError().text();
     }
     if (!upgradeSchema()) {
-        qWarning() << "La mise à jour du schéma a échoué : la base est utilisée dans son état actuel";
+        // La mise à jour est annulée (transaction) : ne pas travailler sur un schéma incompatible
+        qWarning() << "La mise à jour du schéma a échoué :" << name;
+        query.finish();
+        close();
+        return false;
+    }
+    // Journal WAL : écritures plus rapides (appel). Refusé sur certains supports (ex. dossier
+    // réseau) : SQLite garde alors son mode habituel, sans conséquence
+    if (!query.exec("PRAGMA journal_mode = WAL") || !query.next() || query.value(0).toString() != "wal") {
+        qWarning() << "Journal WAL indisponible pour la base :" << name;
     }
     return true;
 }
@@ -216,6 +265,39 @@ bool SqliteConnection::create(const QString &name) {
     if (!open(name))
         return false;
     createSchema();
+    return true;
+}
+
+bool SqliteConnection::drop(const QString &name) {
+    bool ok {QFile::remove(name)};
+    for (const char *suffix : {"-wal", "-shm"}) {
+        if (QFile::exists(name + suffix))
+            ok = QFile::remove(name + suffix) && ok;
+    }
+    return ok;
+}
+
+bool SqliteConnection::backup(const QString &target) {
+    // La base ouverte ne peut pas être sa propre sauvegarde
+    if (!isOpen() || QFileInfo(target).absoluteFilePath() == QFileInfo(m_db.databaseName()).absoluteFilePath()
+        || (QFile::exists(target) && QFileInfo(target).canonicalFilePath() == QFileInfo(m_db.databaseName()).canonicalFilePath()))
+        return false;
+    // Copie faite par SQLite (journal WAL compris), puis mise en place une fois complète
+    const QString partial {target + ".part"};
+    QFile::remove(partial);
+    QSqlQuery query;
+    query.prepare("VACUUM INTO ?");
+    query.addBindValue(partial);
+    if (!query.exec()) {
+        qWarning() << "Erreur de sauvegarde :" << query.lastError().text();
+        QFile::remove(partial);
+        return false;
+    }
+    if ((QFile::exists(target) && !QFile::remove(target)) || !QFile::rename(partial, target)) {
+        qWarning() << "Impossible d'écrire la sauvegarde :" << target;
+        QFile::remove(partial);
+        return false;
+    }
     return true;
 }
 
@@ -238,6 +320,7 @@ void SqliteConnection::createSchema() {
     for (const TableDef &t : c_tables) {
         stmts << QString("CREATE TABLE IF NOT EXISTS %1 %2").arg(t.name, t.columns);
     }
+    stmts << c_indexes;
     stmts << c_seeds;
     stmts << QString("PRAGMA user_version = %1").arg(c_schemaVersion);
 
@@ -264,7 +347,11 @@ bool SqliteConnection::upgradeSchema() {
     qInfo() << "Mise à jour du schéma de la base :" << version << "->" << c_schemaVersion;
     if (version < 1 && !upgradeToV1())
         return false;
-    return upgradeToV2();
+    if (version < 2 && !upgradeToV2())
+        return false;
+    if (version < 3 && !upgradeToV3())
+        return false;
+    return upgradeToV4();
 }
 
 bool SqliteConnection::execAll(const QStringList &stmts) {
@@ -293,7 +380,7 @@ bool SqliteConnection::upgradeToV1() {
         // Libérer la requête : une table lue ne peut pas être supprimée
         query.finish();
         const QString list {columns.join(", ")};
-        stmts << QString("CREATE TABLE %1_new %2").arg(table, columnsOf(table))
+        stmts << QString("CREATE TABLE %1_new %2").arg(table, columnsOfV1(table))
               << QString("INSERT INTO %1_new (%2) SELECT %2 FROM %1 %3").arg(table, list, keep)
               << QString("DROP TABLE %1").arg(table)
               << QString("ALTER TABLE %1_new RENAME TO %1").arg(table);
@@ -388,6 +475,92 @@ bool SqliteConnection::upgradeToV2() {
     }
 
     ok = ok && execAll({"PRAGMA user_version = 2"}) && m_db.commit();
+    if (!ok) {
+        m_db.rollback();
+    }
+    return ok;
+}
+
+bool SqliteConnection::upgradeToV3() {
+    QSqlQuery query;
+    QStringList stmts;
+
+    // Doublons éventuels (aucune contrainte jusqu'ici) : garder de préférence la présence saisie,
+    // puis celle qui a une note, puis la plus récente
+    if (query.exec("SELECT COUNT(*) - COUNT(DISTINCT seance_id || '-' || etudiant_id) FROM absence")
+        && query.next() && query.value(0).toInt() > 0) {
+        qWarning() << "Absences en double supprimées :" << query.value(0).toInt();
+    }
+    query.finish();
+    stmts << QString("CREATE TABLE absence_new %1").arg(columnsOf("absence"))
+          << QString(R"(
+                INSERT INTO absence_new (id, seance_id, etudiant_id, presence_id, note)
+                SELECT id, seance_id, etudiant_id, presence_id, note
+                FROM (SELECT *, ROW_NUMBER() OVER (
+                          PARTITION BY seance_id, etudiant_id
+                          ORDER BY presence_id = %1, note IS NULL, id DESC) AS rang
+                      FROM absence)
+                WHERE rang = 1
+             )").arg(PresenceId::Unmarked)
+          << "DROP TABLE absence"
+          << "ALTER TABLE absence_new RENAME TO absence";
+
+    // Tables jamais utilisées par l'application : supprimées seulement si elles sont vides
+    bool unused {true};
+    const QStringList tables {m_db.tables()};
+    for (const QString &table : {QString("enseignant_module"), QString("enseignant")}) {
+        if (!tables.contains(table))
+            continue;
+        if (!query.exec(QString("SELECT EXISTS(SELECT 1 FROM %1)").arg(table)) || !query.next())
+            return false;
+        unused = unused && !query.value(0).toBool();
+        query.finish();
+    }
+    if (unused) {
+        stmts << "DROP TABLE IF EXISTS enseignant_module"
+              << "DROP TABLE IF EXISTS enseignant";
+    } else {
+        qWarning() << "Tables enseignant et enseignant_module conservées : elles contiennent des données";
+    }
+
+    stmts << "PRAGMA user_version = 3";
+
+    // Clés étrangères désactivées pendant la reconstruction (hors transaction), comme en version 1
+    query.exec("PRAGMA foreign_keys = OFF");
+    const bool ok {m_db.transaction() && execAll(stmts) && m_db.commit()};
+    if (!ok) {
+        m_db.rollback();
+    }
+    query.exec("PRAGMA foreign_keys = ON");
+    return ok;
+}
+
+bool SqliteConnection::upgradeToV4() {
+    QSqlQuery query;
+    QStringList stmts;
+
+    // Série des séances répétées. Séances existantes : même module, type, horaire, durée et jour de
+    // la semaine
+    QStringList columns;
+    query.exec("PRAGMA table_info(seance)");
+    while (query.next())
+        columns << query.value(1).toString();
+    query.finish();
+    if (!columns.contains("serie_id")) {
+        stmts << "ALTER TABLE seance ADD COLUMN serie_id INTEGER"
+              << R"(
+            UPDATE seance SET serie_id = g.premiere
+            FROM (SELECT module_id, type_id, heure_debut, duree, strftime('%w', date) AS jour, MIN(id) AS premiere
+                  FROM seance GROUP BY 1, 2, 3, 4, 5 HAVING COUNT(*) > 1) g
+            WHERE seance.module_id = g.module_id AND seance.type_id = g.type_id
+              AND seance.heure_debut = g.heure_debut AND seance.duree = g.duree
+              AND strftime('%w', seance.date) = g.jour
+        )";
+    }
+    stmts << c_indexes;
+    stmts << "PRAGMA user_version = 4";
+
+    const bool ok {m_db.transaction() && execAll(stmts) && m_db.commit()};
     if (!ok) {
         m_db.rollback();
     }

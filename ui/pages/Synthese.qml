@@ -9,6 +9,9 @@ Rectangle {
     id: syntheseInterface
     color: "transparent"
 
+    // Bouton « Fiche » d'un étudiant, traité par Main.qml
+    signal studentActivated(int studentId, int semestre)
+
     // Modèle non visuel des modules
     ModuleModel {
         id: moduleModelSynthese
@@ -38,20 +41,125 @@ Rectangle {
         groupSemestreSynthese.updateListeSeance()
     }
 
+    // Étudiants dépassant le seuil mais sans adresse e-mail : nombre et noms ("" si aucun)
+    function withoutMailText(threshold) {
+        let names = summaryTableModel.withoutMailAbove(threshold)
+        if (names.length === 0)
+            return ""
+        return names.length + (names.length > 1 ? " étudiants concernés sans adresse e-mail : "
+                                                : " étudiant concerné sans adresse e-mail : ")
+                + names.slice(0, 8).join(", ")
+                + (names.length > 8 ? " et " + (names.length - 8) + " autre(s)" : "")
+    }
+
+    // Aucun destinataire : personne ne dépasse le seuil, ou seulement des étudiants sans adresse
+    function noRecipientText(threshold) {
+        return summaryTableModel.withoutMailAbove(threshold).length > 0
+                ? "Aucune adresse e-mail pour les étudiants dépassant " + threshold + " % d'absences."
+                : "Aucun étudiant ne dépasse " + threshold + " % d'absences."
+    }
+
+    function showMailInfo(title, text, threshold) {
+        mailInfoDialog.title = title
+        mailInfoDialog.text = text
+        mailInfoDialog.informativeText = withoutMailText(threshold)
+        mailInfoDialog.open()
+    }
+
     // Courriel d'avertissement aux étudiants dépassant le seuil (destinataires en copie cachée)
     function warnByMail(threshold) {
         let mails = summaryTableModel.mailsAbove(threshold)
         if (mails.length === 0) {
-            databaseManager.reportError("Aucun étudiant (avec une adresse e-mail) ne dépasse " + threshold + " % d'absences.")
+            showMailInfo("Avertissement par e-mail", noRecipientText(threshold), threshold)
             return
         }
-        let subject = "Avertissement : absences en " + summaryTableModel.moduleName()
-        let body = "Bonjour,\n\nVotre taux d'absences non justifiées dans le module "
-                + summaryTableModel.moduleName() + " dépasse " + threshold + " %.\n"
-                + "Nous vous rappelons que l'assiduité est obligatoire.\n\nCordialement,"
-        Qt.openUrlExternally("mailto:?bcc=" + encodeURIComponent(mails.join(","))
-                             + "&subject=" + encodeURIComponent(subject)
-                             + "&body=" + encodeURIComponent(body))
+        // Taux propre à chaque étudiant : un message individuel, sinon un seul message en copie cachée
+        if ((preferences.mailSubject + preferences.mailBody).includes("{taux}")) {
+            individualMails.show(threshold)
+            return
+        }
+        if (openMail("bcc=" + mails.map(encodeURIComponent).join(","), "", threshold, "")
+                && withoutMailText(threshold) !== "")
+            showMailInfo("Avertissement par e-mail", mails.length + " destinataire(s) dans le message", threshold)
+    }
+
+    // Ouvre la messagerie avec le modèle d'e-mail des préférences. Faux si elle n'a pas pu être ouverte
+    function openMail(recipients, to, threshold, rate) {
+        let values = { "module": summaryTableModel.moduleName(), "seuil": threshold, "taux": rate }
+        let fill = text => text.replace(/\{(module|seuil|taux)\}/g, (all, name) => values[name])
+        let opened = Qt.openUrlExternally("mailto:" + encodeURIComponent(to) + "?" + (recipients !== "" ? recipients + "&" : "")
+                             + "subject=" + encodeURIComponent(fill(preferences.mailSubject))
+                             + "&body=" + encodeURIComponent(fill(preferences.mailBody).replace(/\r?\n/g, "\r\n")))
+        if (!opened)
+            databaseManager.reportError("Impossible d'ouvrir la messagerie. Vérifiez qu'un logiciel de messagerie est défini par défaut.")
+        return opened
+    }
+
+    MyDialog {
+        id: individualMails
+        title: "Avertissements individuels"
+        cancelable: false
+        acceptText: "Fermer"
+        width: Math.min((Overlay.overlay ? Overlay.overlay.width : 800) - 40, 600)
+        height: Math.min((Overlay.overlay ? Overlay.overlay.height : 600) - 40, 500)
+        property int threshold: 0
+
+        function show(value) {
+            threshold = value
+            mailList.model = summaryTableModel.studentsAbove(value)
+            withoutMailLabel.text = syntheseInterface.withoutMailText(value)
+            open()
+        }
+
+        Text {
+            id: withoutMailLabel
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: text !== "" ? implicitHeight : 0
+            wrapMode: Text.WordWrap
+            color: Theme.warning
+            font.pixelSize: 13
+        }
+
+        ListView {
+            id: mailList
+            anchors { left: parent.left; right: parent.right; top: parent.top; bottom: withoutMailLabel.top; bottomMargin: 8 }
+            clip: true
+            spacing: 4
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            delegate: RowLayout {
+                property bool written: false
+                width: ListView.view.width - 12
+                height: 36
+                Text {
+                    color: Theme.text
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    font.pixelSize: 14
+                    text: modelData.name + " : " + modelData.rate.toFixed(1) + " %"
+                }
+                MyButton {
+                    implicitHeight: 32
+                    text: parent.written ? "Écrire à nouveau" : "Écrire"
+                    onClicked: {
+                        if (syntheseInterface.openMail("", modelData.mail, individualMails.threshold,
+                                                       modelData.rate.toFixed(1).replace(".", ",")))
+                            parent.written = true
+                    }
+                }
+            }
+        }
+    }
+
+    // Copier les adresses des étudiants dépassant le seuil, avec confirmation
+    function copyMails(threshold) {
+        let count = summaryTableModel.copyMailsAbove(threshold)
+        showMailInfo("Copier les e-mails", count === 0 ? noRecipientText(threshold)
+                                         : count > 1 ? count + " adresses copiées" : "1 adresse copiée", threshold)
+    }
+
+    MyMessageDialog {
+        id: mailInfoDialog
+        cancelable: false
     }
 
     // Détail des absences d'un étudiant, avec justification
@@ -70,11 +178,11 @@ Rectangle {
         readonly property int statsTotal: stats.reduce((total, s) => total + s.count, 0)
         // Mêmes couleurs que les pastilles de l'Accueil ; gris pour "non marqué"
         readonly property var presenceColors: ({
-            1: "#9e9e9e",   // Non marqué
-            2: "#2e7d32",   // Présent
-            3: "#c62828",   // Absent
-            4: "#ef6c00",   // Retard
-            5: "#1565c0"    // Justifié
+            1: Theme.unmarked,   // Non marqué
+            2: Theme.present,   // Présent
+            3: Theme.danger,   // Absent
+            4: Theme.warning,   // Retard
+            5: Theme.excused    // Justifié
         })
 
         function show(row, name) {
@@ -103,14 +211,14 @@ Rectangle {
                 slices: detailDialog.stats.map(s => ({
                     "label": s.label,
                     "value": s.count,
-                    "color": detailDialog.presenceColors[s.presenceId] || "#757575"
+                    "color": detailDialog.presenceColors[s.presenceId] || Theme.textFaint
                 }))
             }
 
             Text {
                 visible: detailList.count === 0
                 text: "Aucune absence ni aucun retard pour les types de séances sélectionnés."
-                color: "#555555"
+                color: Theme.textMuted
             }
 
             ListView {
@@ -123,9 +231,10 @@ Rectangle {
                     policy: ScrollBar.AsNeeded
                 }
                 delegate: Rectangle {
+                    color: Theme.surface
                     width: ListView.view.width
                     height: 44
-                    border.color: "#d0d0d0"
+                    border.color: Theme.border
                     radius: 4
                     required property var modelData
                     RowLayout {
@@ -133,6 +242,7 @@ Rectangle {
                         anchors.margins: 6
                         spacing: 8
                         Text {
+                            color: Theme.text
                             Layout.preferredWidth: 190
                             text: modelData.date + "  " + modelData.start + " - " + modelData.end + "  (" + modelData.type + ")"
                         }
@@ -140,8 +250,8 @@ Rectangle {
                             Layout.preferredWidth: 70
                             text: modelData.presence
                             font.bold: true
-                            color: modelData.presenceId === 3 ? "#c62828"
-                                 : modelData.presenceId === 4 ? "#ef6c00" : "#1565c0"
+                            color: modelData.presenceId === 3 ? Theme.danger
+                                 : modelData.presenceId === 4 ? Theme.warning : Theme.excused
                         }
                         // Absent <-> Justifié (sans effet sur un retard)
                         CheckBox {
@@ -151,8 +261,9 @@ Rectangle {
                             enabled: modelData.presenceId !== 4
                             checked: modelData.presenceId === 5
                             onToggled: {
-                                if (summaryTableModel.setAbsenceJustified(modelData.absenceId, checked))
-                                    detailDialog.reloadDetails()
+                                if (!summaryTableModel.setAbsenceJustified(modelData.absenceId, checked))
+                                    databaseManager.reportError("La justification n'a pas pu être enregistrée.")
+                                detailDialog.reloadDetails()
                             }
                         }
                         MyTextField {
@@ -163,8 +274,8 @@ Rectangle {
                             placeholderText: text === "" && !activeFocus ? "Justification (ex. certificat médical)" : ""
                             text: modelData.note
                             onEditingFinished: {
-                                if (text !== modelData.note)
-                                    summaryTableModel.setAbsenceNote(modelData.absenceId, text)
+                                if (text !== modelData.note && !summaryTableModel.setAbsenceNote(modelData.absenceId, text))
+                                    databaseManager.reportError("La justification n'a pas pu être enregistrée.")
                             }
                         }
                     }
@@ -374,24 +485,16 @@ Rectangle {
                     Text {
                         visible: summaryTableModel.nbUnmarkedSessions > 0
                         text: "⚠ " + summaryTableModel.nbUnmarkedSessions + " séance(s) passée(s) non pointée(s)"
-                        color: "#ef6c00"
+                        color: Theme.warning
                         font.pixelSize: 14
                         font.bold: true
                     }
 
-                    MyTextField {
-                        id: searchSynthese
-                        Layout.fillWidth: true
-                        placeholderText: "Rechercher (nom, prénom, n° d'inscription)"
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Double-cliquez sur un étudiant pour voir le détail de ses absences et les justifier"
-                    }
-
                     // Légende : mêmes seuils que les couleurs des lignes du tableau
                     Repeater {
-                        model: [{ couleur: "#d0f5d0", libelle: "≤ 15 %" },
-                                { couleur: "#ffe5b4", libelle: "≤ 30 %" },
-                                { couleur: "#f8e0e0", libelle: "> 30 %" }]
+                        model: [{ couleur: Theme.levelOk, libelle: "≤ " + preferences.warningThreshold + " %" },
+                                { couleur: Theme.levelWarning, libelle: "≤ " + preferences.criticalThreshold + " %" },
+                                { couleur: Theme.levelCritical, libelle: "> " + preferences.criticalThreshold + " %" }]
                         Row {
                             spacing: 4
                             Rectangle {
@@ -399,16 +502,30 @@ Rectangle {
                                 height: 14
                                 anchors.verticalCenter: parent.verticalCenter
                                 color: modelData.couleur
-                                border.color: "#d0d0d0"
+                                border.color: Theme.border
                                 border.width: 1
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData.libelle
                                 font.pixelSize: 12
-                                color: "#555555"
+                                color: Theme.textMuted
                             }
                         }
+                    }
+                }
+
+                // Recherche, e-mails et exports
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    MyTextField {
+                        id: searchSynthese
+                        Layout.fillWidth: true
+                        placeholderText: "Rechercher (nom, prénom, n° d'inscription)"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Double-cliquez sur un étudiant pour voir le détail de ses absences et les justifier"
                     }
 
                     // Avertir par e-mail les étudiants au-delà d'un seuil
@@ -420,21 +537,21 @@ Rectangle {
                         Menu {
                             id: mailMenu
                             MenuItem {
-                                text: "Copier les e-mails (> 15 %)"
-                                onTriggered: summaryTableModel.copyMailsAbove(15)
+                                text: "Copier les e-mails (> " + preferences.warningThreshold + " %)"
+                                onTriggered: syntheseInterface.copyMails(preferences.warningThreshold)
                             }
                             MenuItem {
-                                text: "Copier les e-mails (> 30 %)"
-                                onTriggered: summaryTableModel.copyMailsAbove(30)
+                                text: "Copier les e-mails (> " + preferences.criticalThreshold + " %)"
+                                onTriggered: syntheseInterface.copyMails(preferences.criticalThreshold)
                             }
                             MenuSeparator {}
                             MenuItem {
-                                text: "Avertissement par e-mail (> 15 %)"
-                                onTriggered: syntheseInterface.warnByMail(15)
+                                text: "Avertissement par e-mail (> " + preferences.warningThreshold + " %)"
+                                onTriggered: syntheseInterface.warnByMail(preferences.warningThreshold)
                             }
                             MenuItem {
-                                text: "Avertissement par e-mail (> 30 %)"
-                                onTriggered: syntheseInterface.warnByMail(30)
+                                text: "Avertissement par e-mail (> " + preferences.criticalThreshold + " %)"
+                                onTriggered: syntheseInterface.warnByMail(preferences.criticalThreshold)
                             }
                         }
                     }
@@ -444,6 +561,19 @@ Rectangle {
                         text: "Exporter CSV"
                         enabled: lModulesSynthese.currentIndex >= 0
                         onClicked: printerManage.startPrinting("csv")
+                    }
+
+                    // Tous les modules de la section, un onglet par module
+                    MyButton {
+                        id: btnExporterXlsx
+                        text: "Exporter Excel"
+                        enabled: lModulesSynthese.count > 0 && lSectionsSynthese.currentIndex >= 0
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Classeur de la section : un onglet par module du semestre, tous types de séances"
+                        onClicked: printerManage.exporterSectionXlsx(
+                                       lSectionsSynthese.model.getSectionId(lSectionsSynthese.currentIndex),
+                                       semestreComboSynthese.model[semestreComboSynthese.currentIndex],
+                                       lSectionsSynthese.currentText)
                     }
 
                     MyButton {
@@ -484,8 +614,8 @@ Rectangle {
                             Rectangle {
                                 width: myColumnSynthese.columnWidth(index)
                                 height: parent.height
-                                color: headerMouse.containsMouse ? "#106ebe" : "#0078d4"
-                                border.color: "#d0d0d0"
+                                color: headerMouse.containsMouse ? "#106ebe" : Theme.accentFill
+                                border.color: Theme.border
                                 border.width: 1
 
                                 Text {
@@ -494,7 +624,7 @@ Rectangle {
                                                        ? (summaryProxy.descending ? " ▼" : " ▲") : "")
                                     font.pixelSize: 14
                                     font.bold: true
-                                    color: "#ffffff"
+                                    color: Theme.accentText
                                 }
 
                                 MouseArea {
@@ -552,18 +682,18 @@ Rectangle {
 
                         delegate: Rectangle {
                             implicitHeight: 30
-                            border.color: "#d0d0d0"
+                            border.color: Theme.border
                             border.width: 1
                             required property int row
                             property int presenceId: model.presence
                             color: {
                                 let p = Number(model.percentage)
-                                if (p <= 15)
-                                    return "#d0f5d0" // Vert clair
-                                else if (p <= 30)
-                                    return "#ffe5b4" // Orange clair
+                                if (p <= preferences.warningThreshold)
+                                    return Theme.levelOk // Vert clair
+                                else if (p <= preferences.criticalThreshold)
+                                    return Theme.levelWarning // Orange clair
                                 else
-                                    return "#f8e0e0" // Rouge clair
+                                    return Theme.levelCritical // Rouge clair
                             }
                             Item {
                                 anchors.fill: parent
@@ -580,9 +710,18 @@ Rectangle {
                                     onClicked: parent.parent.TableView.view.rowClicked(parent.parent.row)
                                 }
 
+                                // Fiche de l'étudiant, tous modules
+                                ReportButton {
+                                    visible: column === 0
+                                    onClicked: syntheseInterface.studentActivated(
+                                                   summaryTableModel.studentId(summaryProxy.sourceRow(parent.parent.row)),
+                                                   semestreComboSynthese.model[semestreComboSynthese.currentIndex])
+                                }
+
                                 Component {
                                     id: textItem
                                     Text {
+                                        color: Theme.text
                                         anchors.centerIn: parent
                                         font.pixelSize: 14
                                         text: {
@@ -594,10 +733,8 @@ Rectangle {
                                             case 2:
                                                 return model.firstName
                                             case 3:
-                                                // Absences non justifiées (+ justifiées, non comptées)
-                                                return model.presence + (model.justified > 0
-                                                        ? " (+" + model.justified + " justifiée"
-                                                          + (model.justified > 1 ? "s" : "") + ")" : "")
+                                                // Non justifiées, + justifiées (J) et retards (R)
+                                                return model.absenceText
                                             case 4:
                                                 return Number(
                                                             model.percentage).toFixed(

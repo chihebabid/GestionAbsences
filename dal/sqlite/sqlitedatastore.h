@@ -12,6 +12,8 @@ public:
     bool exists(const QString &name) const override;
     bool open(const QString &name) override;
     bool create(const QString &name) override;
+    bool drop(const QString &name) override;
+    bool backup(const QString &target) override;
     void close() override;
     bool isOpen() const override;
 private:
@@ -20,6 +22,8 @@ private:
     bool upgradeSchema();
     bool upgradeToV1();
     bool upgradeToV2();
+    bool upgradeToV3();
+    bool upgradeToV4();
     bool execAll(const QStringList &stmts);
     QSqlDatabase m_db;
 };

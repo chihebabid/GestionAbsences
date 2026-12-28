@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Controls.Material
+import com.enhancetech.absences
 import "qrc:/qml/."
 import "../components"
 
@@ -147,7 +148,7 @@ Rectangle {
                 Text {
                     text: "Clic : modifier le nom · Ctrl + clic : sélectionner pour suppression"
                     font.pixelSize: 12
-                    color: "#555555"
+                    color: Theme.textMuted
                 }
 
                 // Liste affichant la liste des modules
@@ -168,8 +169,8 @@ Rectangle {
                     delegate: Rectangle {
                         width: ListView.view.width
                         height: 40
-                        border.color: "gray"
-                        color: model.selected ? "#87CEFA" : "white" // Fond bleu si sélectionné
+                        border.color: Theme.border
+                        color: model.selected ? Theme.selection : Theme.surface // Fond bleu si sélectionné
                         TextField {
                             id: moduleField
                             background: null

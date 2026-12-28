@@ -15,16 +15,16 @@ Rectangle {
 
     // Mêmes couleurs que les pastilles de l'Accueil et le détail de la Synthèse
     readonly property var presenceColors: ({
-        "present": "#2e7d32",
-        "absent": "#c62828",
-        "late": "#ef6c00",
-        "excused": "#1565c0",
-        "unmarked": "#9e9e9e"
+        "present": Theme.present,
+        "absent": Theme.danger,
+        "late": Theme.warning,
+        "excused": Theme.excused,
+        "unmarked": Theme.unmarked
     })
 
     // Mêmes seuils que les couleurs du tableau de la Synthèse
     function rateColor(rate) {
-        return rate <= 15 ? "#2e7d32" : (rate <= 30 ? "#ef6c00" : "#c62828")
+        return rate <= preferences.warningThreshold ? Theme.present : (rate <= preferences.criticalThreshold ? Theme.warning : Theme.danger)
     }
 
     // Statistiques de la sélection
@@ -96,9 +96,15 @@ Rectangle {
         let blocks = [keyFiguresRow, chartsRow, evolutionBox, rankingRow]
         let images = []
         exporting = true
+        // Couleurs claires sur le papier, même en mode sombre
+        Theme.forceLight = true
+        let endCapture = function () {
+            exporting = false
+            Theme.forceLight = false
+        }
         let grabNext = function (i) {
             if (i === blocks.length) {
-                exporting = false
+                endCapture()
                 let moduleName = moduleCombo.currentIndex >= 0 ? moduleCombo.currentText : "Tous les modules"
                 let infos = [
                     "Année universitaire : " + databaseManager.educationYear[0] + " - " + databaseManager.educationYear[1]
@@ -117,11 +123,20 @@ Rectangle {
                 grabNext(i + 1)
             }, Qt.size(block.width * 2, block.height * 2))
             if (!started) {
-                exporting = false
+                endCapture()
                 exportError.open()
             }
         }
-        grabNext(0)
+        // Laisser les graphiques se redessiner avec ces couleurs
+        captureTimer.action = () => grabNext(0)
+        captureTimer.start()
+    }
+
+    Timer {
+        id: captureTimer
+        property var action: null
+        interval: 300
+        onTriggered: action()
     }
 
     MyMessageDialog {
@@ -142,14 +157,14 @@ Rectangle {
     component KeyFigure: Rectangle {
         property string title
         property string value
-        property color valueColor: "#0078d4"
+        property color valueColor: Theme.accent
         Layout.fillWidth: true
         // Même hauteur pour toutes les cases de la rangée
         Layout.fillHeight: true
         implicitHeight: figureColumn.implicitHeight + 16
         radius: 5
-        color: "#ffffff"
-        border.color: "#0078d4"
+        color: Theme.surface
+        border.color: Theme.accent
         border.width: 2
         ColumnLayout {
             id: figureColumn
@@ -169,7 +184,7 @@ Rectangle {
                 wrapMode: Text.WordWrap
                 text: title
                 font.pixelSize: 12
-                color: "#555555"
+                color: Theme.textMuted
             }
         }
     }
@@ -268,7 +283,7 @@ Rectangle {
                            + (unmarkedText(overview) !== "" ? "\n(" + ((overview.past || 0) - (overview.sessions || 0))
                                                                  + " passée(s) non pointée(s))" : "")
                     value: (overview.sessions || 0) + " / " + (overview.planned || 0)
-                    valueColor: unmarkedText(overview) !== "" ? "#ef6c00" : "#0078d4"
+                    valueColor: unmarkedText(overview) !== "" ? Theme.warning : Theme.accent
                 }
                 KeyFigure {
                     title: "Étudiants"
@@ -280,29 +295,29 @@ Rectangle {
                     valueColor: statistiquesInterface.rateColor(overview.rate || 0)
                 }
                 KeyFigure {
-                    title: "Étudiants > 15 %"
-                    value: overview.above15 || 0
-                    valueColor: (overview.above15 || 0) > 0 ? "#ef6c00" : "#2e7d32"
+                    title: "Étudiants > " + preferences.warningThreshold + " %"
+                    value: overview.aboveWarning || 0
+                    valueColor: (overview.aboveWarning || 0) > 0 ? Theme.warning : Theme.present
                 }
                 KeyFigure {
-                    title: "Étudiants > 30 %"
-                    value: overview.above30 || 0
-                    valueColor: (overview.above30 || 0) > 0 ? "#c62828" : "#2e7d32"
+                    title: "Étudiants > " + preferences.criticalThreshold + " %"
+                    value: overview.aboveCritical || 0
+                    valueColor: (overview.aboveCritical || 0) > 0 ? Theme.danger : Theme.present
                 }
             }
 
             Text {
                 id: definitionText
                 // Reprise dans l'en-tête du PDF
-                readonly property string definition: "Taux d'absence = absences non justifiées / présences saisies, "
-                                                     + "sur les séances passées (tous types de séances)."
+                readonly property string definition: preferences.rateDefinition
+                                                     + ", sur les séances passées (tous types de séances)."
                 Layout.leftMargin: 20
                 Layout.rightMargin: 20
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: definition + " Survolez une barre ou un point pour le détail."
                 font.pixelSize: 12
-                color: "#555555"
+                color: Theme.textMuted
             }
 
             // Répartition et taux par module
@@ -371,7 +386,8 @@ Rectangle {
                     anchors.right: parent.right
                     implicitHeight: 230
                     emptyText: "Aucune séance pointée"
-                    thresholds: [{ "value": 15, "color": "#ef6c00" }, { "value": 30, "color": "#c62828" }]
+                    thresholds: [{ "value": preferences.warningThreshold, "color": Theme.warning },
+                                 { "value": preferences.criticalThreshold, "color": Theme.danger }]
                     // Séances pointées seulement : une séance sans appel aurait un taux nul trompeur
                     points: sessions.filter(s => s.marked > 0).map(s => ({
                         "label": s.label,

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import com.enhancetech.absences
 
 // Courbe : une valeur par point, dans l'ordre
 // points : [{label, value, color, detail}] ; thresholds : [{value, color}] (lignes pointillées)
@@ -34,6 +35,10 @@ Item {
     onWidthChanged: canvas.requestPaint()
     onHeightChanged: canvas.requestPaint()
     onHoveredIndexChanged: canvas.requestPaint()
+    Connections {
+        target: Theme
+        function onDarkChanged() { canvas.requestPaint() }
+    }
 
     function xOf(i) {
         let w = width - plotLeft - plotRightMargin
@@ -47,7 +52,7 @@ Item {
         anchors.centerIn: parent
         visible: control.points.length === 0
         text: control.emptyText
-        color: "#555555"
+        color: Theme.textMuted
         font.pixelSize: 14
     }
 
@@ -69,13 +74,13 @@ Item {
             for (let k = 0; k <= 4; ++k) {
                 let v = c.scaleMax * k / 4
                 let y = c.yOf(v)
-                ctx.strokeStyle = k === 0 ? "#9e9e9e" : "#e0e0e0"
+                ctx.strokeStyle = k === 0 ? Theme.textFaint : Theme.gridLine
                 ctx.lineWidth = 1
                 ctx.beginPath()
                 ctx.moveTo(c.plotLeft, y)
                 ctx.lineTo(plotRight, y)
                 ctx.stroke()
-                ctx.fillStyle = "#757575"
+                ctx.fillStyle = Theme.textFaint
                 ctx.fillText(Math.round(v) + c.suffix, c.plotLeft - 6, y)
             }
 
@@ -94,7 +99,7 @@ Item {
             // Libellés de l'axe horizontal (une dizaine au plus)
             ctx.textAlign = "center"
             ctx.textBaseline = "top"
-            ctx.fillStyle = "#757575"
+            ctx.fillStyle = Theme.textFaint
             let step = Math.max(1, Math.ceil(c.points.length / 10))
             for (let i = 0; i < c.points.length; i += step) {
                 // Premier et dernier libellés alignés sur les bords de la zone de tracé
@@ -104,7 +109,7 @@ Item {
             }
 
             // Courbe
-            ctx.strokeStyle = "#0078d4"
+            ctx.strokeStyle = Theme.accent
             ctx.lineWidth = 2
             ctx.beginPath()
             for (let i = 0; i < c.points.length; ++i) {
@@ -121,9 +126,9 @@ Item {
             for (let i = 0; i < c.points.length; ++i) {
                 ctx.beginPath()
                 ctx.arc(c.xOf(i), c.yOf(c.points[i].value), i === c.hoveredIndex ? 6 : 4, 0, 2 * Math.PI)
-                ctx.fillStyle = c.points[i].color || "#0078d4"
+                ctx.fillStyle = c.points[i].color || Theme.accent
                 ctx.fill()
-                ctx.strokeStyle = "#ffffff"
+                ctx.strokeStyle = Theme.surface
                 ctx.lineWidth = 1.5
                 ctx.stroke()
             }
