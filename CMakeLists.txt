@@ -8,6 +8,9 @@ set(APP_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}${APP_VERSION_
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Certaines distributions, dont KDE neon, ne déclarent pas les plugins QML par défaut, ce qui
+# provoque un avertissement par plugin à la configuration
+set(QT_SKIP_AUTO_QML_PLUGIN_INCLUSION OFF)
 find_package(Qt6 REQUIRED COMPONENTS Core Qml Quick Sql QuickControls2 PrintSupport Svg)
 
 

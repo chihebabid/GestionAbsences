@@ -107,8 +107,8 @@ Communes à toutes les bases, elles sont enregistrées pour l'utilisateur :
 
 ```csv
 Inscription;Nom;Prénom;E-mail
-E001;Ben Ali;Sami;sami.benali@exemple.tn
-E002;Trabelsi;Amel;
+E001;Ben Lina;Lina;lina.benlina@example.com
+E002;Ben Kamel;Kamel;
 ```
 
 - Encodage : UTF-8 ou celui de Windows (CSV enregistré par Excel).
@@ -162,7 +162,6 @@ cmake -S . -B build -G Ninja -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH=/chemin/vers
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
-
 Les tests n'utilisent jamais les données de l'utilisateur : voir [tests/README.md](tests/README.md).
 
 
