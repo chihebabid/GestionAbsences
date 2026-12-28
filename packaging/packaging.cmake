@@ -9,11 +9,18 @@ if(WIN32)
     target_sources(appGestionAbsences PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/icon.rc)
     # Bibliothèques du compilateur, à côté de l'exécutable
     include(InstallRequiredSystemLibraries)
-    set(deploy_options DEPLOY_TOOL_OPTIONS --no-compiler-runtime)
+    # Sans les compilateurs de shaders (présents dans Windows) ni le rendu OpenGL logiciel : inutiles
+    set(deploy_options DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler)
+    if(MSVC)
+        # Déjà copiées ci-dessus ; celles de MinGW le sont par l'outil de Qt
+        list(APPEND deploy_options --no-compiler-runtime)
+    endif()
+    set(licence_dir licences)
 elseif(APPLE)
     target_sources(appGestionAbsences PRIVATE ${PACKAGING_DIR}/gestion-absences.icns)
     set_source_files_properties(${PACKAGING_DIR}/gestion-absences.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(appGestionAbsences PROPERTIES MACOSX_BUNDLE_ICON_FILE gestion-absences.icns)
+    set(licence_dir appGestionAbsences.app/Contents/Resources/licences)
 else()
     # Commande, entrée du menu et icône
     file(CREATE_LINK ../lib/gestion-absences/bin/appGestionAbsences
@@ -21,6 +28,8 @@ else()
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/gestion-absences DESTINATION bin)
     install(FILES ${PACKAGING_DIR}/gestion-absences.desktop DESTINATION share/applications)
     install(FILES ${PACKAGING_DIR}/gestion-absences.png DESTINATION share/icons/hicolor/256x256/apps)
+    install(FILES ${PACKAGING_DIR}/copyright DESTINATION share/doc/gestion-absences)
+    set(licence_dir share/doc/gestion-absences/licences)
     # Dossiers où le script de déploiement de Qt place ses fichiers
     install(CODE "
         set(QT_DEPLOY_BIN_DIR lib/gestion-absences/bin)
@@ -29,6 +38,11 @@ else()
         set(QT_DEPLOY_QML_DIR lib/gestion-absences/qml)
     ")
 endif()
+
+# Licences de l'application, de Qt et des autres composants (créées par licences.py).
+# Avant le déploiement de Qt, qui signe le contenu de l'application sous macOS
+install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION ${licence_dir})
+install(DIRECTORY ${PACKAGING_DIR}/licences/ DESTINATION ${licence_dir})
 
 # Qt : bibliothèques, plugins et modules QML utilisés
 qt_generate_deploy_qml_app_script(

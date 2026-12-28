@@ -41,7 +41,7 @@ ApplicationWindow {
             // Icon properties
             iconTitle: "Gestion des absences"
             iconSource: "qrc:/icons/enhance.png"
-            iconSubtitle: qsTr("Version 1.0.0 Alpha")
+            iconSubtitle: qsTr("Version %1").arg(Qt.application.version)
             // Define the actions to take for each drawer item
             // Drawers 5 and 6 are ignored, because they are used for
             // displaying a spacer and a separator

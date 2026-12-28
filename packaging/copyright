@@ -1,0 +1,14 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: GestionAbsences
+Source: https://github.com/chihebabid/GestionAbsences
+Comment: Qt et les autres composants livrés avec l'application sont décrits dans
+ /usr/share/doc/gestion-absences/licences/LICENCES.md, avec les textes de leurs licences.
+
+Files: *
+Copyright: Chiheb Ameur Abid, EnhanceTech
+License: GPL-3
+ Ce programme est un logiciel libre, distribué sans aucune garantie sous les termes
+ de la licence GNU GPL, version 3.
+ .
+ Texte complet : /usr/share/doc/gestion-absences/licences/LICENSE
+ ou /usr/share/common-licenses/GPL-3

@@ -39,6 +39,7 @@ int main(int argc, char *argv[])
     // Détermine le dossier de données (QStandardPaths::AppDataLocation)
     QCoreApplication::setOrganizationName("EnhanceTech");
     QCoreApplication::setApplicationName("GestionAbsences");
+    QCoreApplication::setApplicationVersion(APP_VERSION);
     // Style Material pour tous les contrôles (onglets, cases à cocher, menus, boîtes de dialogue)
     QQuickStyle::setStyle("Material");
 

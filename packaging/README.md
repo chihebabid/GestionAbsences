@@ -7,7 +7,8 @@
 | Debian, Ubuntu 22.04 et suivantes | `gestion-absences_<version>_amd64.deb` | CPack |
 | Autres distributions Linux (64 bits) | `GestionAbsences-<version>-x86_64.AppImage` | appimagetool |
 
-Qt est inclus : rien d'autre n'est à installer. Les données de l'utilisateur ne sont pas supprimées à la désinstallation.
+Qt est inclus : rien d'autre n'est à installer. L'AppImage utilise toutefois quelques
+bibliothèques présentes sur tout bureau Linux courant (GLib, Kerberos, OpenGL, XCB). Les données de l'utilisateur ne sont pas supprimées à la désinstallation.
 
 ## Créer les fichiers
 
@@ -25,6 +26,15 @@ Lancer le script sur Ubuntu 22.04, avec un Qt officiel : un paquet ne fonctionne
 au moins aussi récents que celui qui l'a créé.
 
 La version vient de `project(... VERSION ...)` dans `CMakeLists.txt`.
+
+## Licences
+
+Chaque paquet contient le texte de la GPL, celui de la LGPL de Qt et la liste des autres composants :
+dossier `licences` (Windows), `Contents/Resources/licences` (macOS) ou
+`/usr/share/doc/gestion-absences/licences` (Linux).
+
+Ces fichiers sont dans `packaging/licences/`. Quand la version de Qt change, les recréer avec
+`packaging/licences.py` et les inventaires (`sbom`) des Qt pour Linux et pour Windows.
 
 ## Signature
 

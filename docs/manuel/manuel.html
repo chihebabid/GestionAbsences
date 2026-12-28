@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>GestionAbsences — Manuel d'utilisation</title>
+<style>
+@page {
+    size: A4; margin: 22mm 20mm 20mm;
+    @top-left { content: "GestionAbsences — Manuel d'utilisation"; font: 8pt "DejaVu Sans", sans-serif; color: #666; }
+    @top-right { font: 8pt "DejaVu Sans", sans-serif; color: #666; }
+    @bottom-center { content: counter(page); font: 8pt "DejaVu Sans", sans-serif; color: #666; }
+}
+@page cover { margin: 0; @top-left { content: none; } @bottom-center { content: none; } }
+/*PAGES*/
+body { font: 9.6pt/1.5 "DejaVu Sans", sans-serif; color: #222; margin: 0; }
+.cover { page: cover; height: 296mm; box-sizing: border-box; padding: 48mm 23mm 0; background: linear-gradient(#12aaff, #fff 32%); position: relative; }
+.cover .t { font-size: 29pt; font-weight: bold; color: #0b5aa2; line-height: 1.2; }
+.cover .s { font-size: 15pt; color: #000; }
+.cover .d { margin: 26mm 0 8mm; color: #555; }
+.cover .f { position: absolute; bottom: 14mm; left: 0; right: 0; text-align: center; font-size: 8pt; color: #555; }
+.toc { break-after: page; }
+.toc .h { font-size: 19pt; font-weight: bold; color: #0b5aa2; margin-bottom: 6mm; }
+.toc a { display: flex; align-items: baseline; color: #222; text-decoration: none; font-size: 9pt; line-height: 1.75; }
+.toc a.n1 { color: #0b5aa2; font-weight: bold; font-size: 10pt; margin-top: 2mm; }
+.toc a.n2 { padding-left: 6mm; }
+.toc i { flex: 1; border-bottom: 1px dotted #999; margin: 0 2mm; }
+.toc b { font-weight: inherit; }
+section { break-before: page; }
+section:first-of-type { break-before: auto; }
+h1 { font-size: 19pt; color: #0b5aa2; margin: 0 0 4mm; }
+h2 { font-size: 12.5pt; color: #1583d8; margin: 6mm 0 2mm; break-after: avoid; }
+h3 { font-size: 10pt; margin: 4.5mm 0 1.5mm; break-after: avoid; }
+p { margin: 0 0 2.5mm; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; } li { margin-bottom: 1mm; }
+table { break-inside: avoid; width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 8.8pt; line-height: 1.4; }
+th { background: #0078d7; color: #fff; text-align: left; }
+th, td { border: 1px solid #9cc3e6; padding: 1.4mm 2mm; vertical-align: top; } tr:nth-child(odd) td { background: #f3f8fd; }
+tr { break-inside: avoid; } td:first-child { font-weight: bold; }
+figure { margin: 3mm 0 4mm; text-align: center; break-inside: avoid; }
+figure img { border: 1px solid #9cb7cf; max-width: 100%; }
+figcaption { font-size: 8pt; font-style: italic; color: #666; margin-top: 1mm; }
+.note { border-left: 1mm solid #1583d8; background: #e8f3fc; padding: 2.5mm 3.5mm; margin: 3mm 0 4mm; break-inside: avoid; }
+.warn { border-color: #ef6c00; background: #fff2e0; }
+.note > b:first-child { display: block; color: #0b5aa2; } .warn > b:first-child { color: #d35f00; }
+.pill { color: #fff; font-weight: bold; padding: .3mm 2mm; border-radius: 1mm; }
+.w40 { width: 40%; } .w50 { width: 50%; } .w60 { width: 60%; } .w70 { width: 70%; } .w80 { width: 80%; } .w90 { width: 90%; }
+kbd { border: 1px solid #aaa; border-radius: 1mm; padding: 0 1.4mm; background: #f6f6f6; font: bold 8.5pt "DejaVu Sans", sans-serif; }
+code { font: 8.8pt "DejaVu Sans Mono", monospace; }
+.pair { display: flex; gap: 6mm; align-items: flex-end; justify-content: center; }
+</style>
+</head>
+<body>
+<div class="cover">
+    <div class="t">GestionAbsences</div>
+    <div class="s">Manuel d'utilisation</div>
+    <div class="d">Planification des séances, appel et suivi des absences des étudiants</div>
+    <figure><img src="captures/accueil.png" style="width: 135mm"><figcaption>L'onglet Accueil : alertes, planification des séances et appel.</figcaption></figure>
+    <p>Version {{VERSION}} · {{DATE}}</p>
+    <div class="f">EnhanceTech · GestionAbsences {{VERSION}} · Licence GNU GPL v3</div>
+</div>
+<div class="toc"><div class="h">Sommaire</div><!--SOMMAIRE--></div>
+<main>
+
+<h1>Présentation</h1>
+<p><b>GestionAbsences</b> aide l'enseignant à <b>planifier ses séances</b>, à <b>faire l'appel</b> et à <b>suivre l'assiduité</b> de ses étudiants, module par module. Toutes les données sont enregistrées sur votre ordinateur, dans une base par année universitaire : l'application fonctionne sans connexion Internet.</p>
+<p>L'écran principal est organisé en sept onglets :</p>
+<table>
+<tr><th style="width: 32%">Onglet</th><th>À quoi il sert</th></tr>
+<tr><td>Accueil</td><td>Voir les alertes, planifier les séances d'un module et faire l'appel.</td></tr>
+<tr><td>Calendrier</td><td>Emploi du temps par semaine ou par mois, export vers un agenda.</td></tr>
+<tr><td>Synthèse</td><td>Tableau des absences par étudiant pour un module, justifications, exports et avertissements par e-mail.</td></tr>
+<tr><td>Statistiques</td><td>Chiffres clés et graphiques par module et par section, export PDF.</td></tr>
+<tr><td>Gestion des Sections</td><td>Créer, renommer et supprimer les sections (classes).</td></tr>
+<tr><td>Gestion des Modules</td><td>Créer les modules d'une section pour un semestre.</td></tr>
+<tr><td>Gestion des Étudiants</td><td>Ajouter, importer (CSV), modifier et supprimer les étudiants.</td></tr>
+</table>
+<p>Pour une première utilisation, suivez l'ordre des chapitres : créez la base (chapitre 2), puis les sections, les modules et les étudiants (chapitre 3). Vous pourrez ensuite planifier les séances (chapitre 4) et faire l'appel (chapitre 5).</p>
+
+<h1>Premiers pas</h1>
+<h2>Installer l'application</h2>
+<table>
+<tr><th style="width: 32%">Système</th><th>Installation</th></tr>
+<tr><td>Windows 10 et 11</td><td>Ouvrez le fichier <code>.exe</code> et suivez les étapes.</td></tr>
+<tr><td>macOS</td><td>Ouvrez le fichier <code>.dmg</code> et copiez l'application dans le dossier Applications.</td></tr>
+<tr><td>Ubuntu 22.04 et suivants, Debian</td><td>Installez le paquet <code>.deb</code>.</td></tr>
+<tr><td>Autres Linux</td><td>Rendez le fichier <code>.AppImage</code> exécutable, puis ouvrez-le.</td></tr>
+</table>
+<div class="note"><b>Message de sécurité au premier lancement</b>Les installateurs ne sont pas signés. Sous Windows, cliquez sur <b>Informations complémentaires</b>, puis sur <b>Exécuter quand même</b>. Sous macOS, ouvrez <b>Réglages Système</b>, <b>Confidentialité et sécurité</b>, puis cliquez sur <b>Ouvrir quand même</b>.</div>
+<h2>Une base de données par année universitaire</h2>
+<p>Chaque année universitaire a sa propre base, un fichier nommé <b>abs_AAAA_AAAA.db</b> (par exemple <b>abs_2026_2027.db</b>). Au lancement, l'application ouvre la base de l'année en cours. Si elle n'existe pas encore, elle propose de la créer :</p>
+<figure><img class="w50" src="captures/creer.png"><figcaption>Premier lancement : création de la base de l'année.</figcaption></figure>
+<p>Cliquez sur <b>Créer</b>. Si vous cliquez sur <b>Annuler</b>, les onglets restent inaccessibles et l'écran propose d'ouvrir une base, de créer celle de l'année ou de préparer une nouvelle année :</p>
+<figure><img class="w60" src="captures/aucune.png"><figcaption>Aucune base ouverte.</figcaption></figure>
+<h2>Le menu</h2>
+<p>Le bouton <b>≡</b>, en haut à gauche, ouvre le menu :</p>
+<div class="pair">
+<figure style="flex: 0 0 32%"><img src="captures/menu.png"><figcaption>Le menu principal.</figcaption></figure>
+<ul style="flex: 1; align-self: center">
+<li><b>Ouvrir</b> : ouvre la base d'une autre année, ou une sauvegarde.</li>
+<li><b>Fermer</b> : ferme la base courante.</li>
+<li><b>Nouvelle année…</b> : prépare la base d'une autre année (voir 2.4).</li>
+<li><b>Sauvegarder…</b> : enregistre une copie datée de la base ouverte (voir 2.5).</li>
+<li><b>Préférences</b> : seuils, calcul, e-mail, jours fériés et thème (chapitre 10).</li>
+<li><b>À propos</b> : version et licence.</li>
+<li><b>Quitter</b> : ferme l'application. Les données sont enregistrées au fur et à mesure.</li>
+<li><b>Bases récentes</b> : un clic rouvre l'une des dernières bases utilisées.</li>
+</ul></div>
+<h2>Préparer une nouvelle année</h2>
+<p><b>Nouvelle année…</b> crée la base de l'année choisie en reprenant, si vous le souhaitez, les sections et les modules de la base ouverte (à défaut, de l'année précédente). Les étudiants, les séances et les absences ne sont pas repris, et l'ancienne base n'est pas modifiée.</p>
+<figure><img class="w50" src="captures/annee.png"><figcaption>Reconduire les sections et les modules.</figcaption></figure>
+<h2>Sauvegarder et retrouver ses données</h2>
+<p>Menu <b>Sauvegarder…</b> : choisissez un emplacement, de préférence une clé USB ou un autre disque. Le fichier porte la date et l'heure, par exemple <code>abs_2026_2027_sauvegarde_2026-12-28-101500.db</code>. Pour le consulter, ouvrez-le avec <b>Ouvrir</b>.</p>
+<p>Les bases sont rangées dans le dossier de données de l'application, conservé quand elle est désinstallée :</p>
+<table>
+<tr><th style="width: 22%">Système</th><th>Dossier</th></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\EnhanceTech\GestionAbsences\</code></td></tr>
+<tr><td>Linux</td><td><code>~/.local/share/EnhanceTech/GestionAbsences/</code></td></tr>
+<tr><td>macOS</td><td><code>~/Library/Application Support/EnhanceTech/GestionAbsences/</code></td></tr>
+</table>
+<div class="note warn"><b>Attention</b>Ne copiez pas directement un fichier de ce dossier pendant que l'application est ouverte : les dernières saisies pourraient manquer. Utilisez <b>Sauvegarder…</b>, ou fermez d'abord l'application.</div>
+<div class="note warn"><b>Mise à jour de l'application</b>Une base ancienne est mise à jour automatiquement à l'ouverture. Elle peut ensuite ne plus fonctionner avec une version précédente de l'application : sauvegardez-la avant.</div>
+
+<h1>Préparer l'année</h1>
+<p>Trois onglets décrivent l'année : les sections, leurs modules et leurs étudiants. Ils fonctionnent de la même façon :</p>
+<ul>
+<li><b>Clic</b> sur un nom : le modifier directement dans la liste. Validez avec <kbd>Entrée</kbd>, annulez avec <kbd>Échap</kbd>.</li>
+<li><b>Ctrl + clic</b> : sélectionner un ou plusieurs éléments. Le bouton <b>Supprimer</b> ne devient actif qu'une fois une sélection faite.</li>
+<li>Chaque suppression demande une confirmation.</li>
+</ul>
+<h2>Sections</h2>
+<p>Une section correspond à une classe (par exemple ICE5 ou GL3). Saisissez son nom puis cliquez sur <b>Ajouter une section</b>.</p>
+<figure><img class="w80" src="captures/sections.png"><figcaption>Gestion des sections.</figcaption></figure>
+<div class="note warn"><b>Attention</b>Supprimer une section supprime aussi ses modules, ses séances et les présences saisies. Une section qui contient encore des étudiants ne peut pas être supprimée : supprimez d'abord ses étudiants.</div>
+<h2>Modules</h2>
+<p>Un module est rattaché à une section et à un semestre. Choisissez le <b>semestre</b> et la <b>section</b>, saisissez le nom du module puis cliquez sur <b>Ajouter un module</b>.</p>
+<figure><img class="w80" src="captures/modules.png"><figcaption>Modules de la section ICE5, semestre 1.</figcaption></figure>
+<div class="note warn"><b>Attention</b>Supprimer un module supprime aussi ses séances et les présences saisies.</div>
+<h2>Étudiants</h2>
+<p>Choisissez la section, puis :</p>
+<ul>
+<li><b>Ajouter</b> : saisir un étudiant (n° d'inscription et nom obligatoires, prénom et e-mail facultatifs) ;</li>
+<li><b>Importer</b> : ajouter une liste au format CSV (voir 3.4) ;</li>
+<li><b>clic sur une cellule</b> : la modifier. Le numéro d'inscription et le nom ne peuvent pas être vides ;</li>
+<li><b>Fiche</b> : afficher le bilan de l'étudiant (chapitre 8) ;</li>
+<li><b>Rechercher</b> : filtrer sur le nom, le prénom ou le n° d'inscription.</li>
+</ul>
+<figure><img class="w80" src="captures/etudiants.png"><figcaption>Étudiants de la section ICE5.</figcaption></figure>
+<figure><img class="w40" src="captures/ajout.png"><figcaption>Ajout d'un étudiant.</figcaption></figure>
+<h2>Importer une liste d'étudiants (CSV)</h2>
+<p>Le fichier, exporté par exemple depuis Excel, doit contenir une ligne d'en-tête puis une ligne par étudiant, avec les colonnes <b>inscription ; nom ; prénom ; e-mail</b>, dans cet ordre. Le séparateur (<b>;</b> ou <b>,</b>) est détecté automatiquement.</p>
+<table>
+<tr><th>Inscription</th><th>Nom</th><th>Prénom</th><th>E-mail</th></tr>
+<tr><td>E26001</td><td>Ben Ali</td><td>Sami</td><td>sami.benali@example.com</td></tr>
+<tr><td>E26002</td><td>Trabelsi</td><td>Amel</td><td><i>(facultatif)</i></td></tr>
+</table>
+<p>Un <b>aperçu</b> s'affiche avant l'import. Les lignes en erreur sont en rouge, avec la raison : numéro ou nom manquant, numéro en double dans le fichier ou déjà utilisé dans la base. Cochez <b>Erreurs seulement</b> pour ne voir qu'elles.</p>
+<figure><img class="w80" src="captures/import.png"><figcaption>Aperçu : trois lignes valides, trois lignes en erreur.</figcaption></figure>
+<div class="note"><b>Bon à savoir</b>Le bouton <b>Importer</b> n'ajoute que les lignes valides. Corrigez ensuite les autres dans le fichier et relancez l'import : les étudiants déjà ajoutés seront signalés et ignorés.</div>
+
+<h1>Planifier les séances</h1>
+<p>La planification se fait dans l'onglet <b>Accueil</b>, cadre <b>Planifier une séance</b>. Un clic sur son titre le replie ou le déplie.</p>
+<figure><img class="w90" src="captures/plan.png"><figcaption>Planification d'une séance répétée pendant six semaines.</figcaption></figure>
+<ol>
+<li>Dans <b>Sélectionner la section</b>, choisissez le <b>semestre</b> et la <b>section</b>.</li>
+<li>Choisissez le <b>module</b> et le <b>type</b> de séance (Cours, TD, TP ou CI).</li>
+<li>Choisissez la <b>date</b> : cliquez dans le champ pour ouvrir le calendrier. Les jours fériés et les vacances y sont en rouge.</li>
+<li>Réglez l'<b>heure de début</b> (de 08:00 à 18:00) et la <b>durée</b> (de 15 minutes à 3 heures), par pas de 15 minutes.</li>
+<li>Cliquez sur <b>Planifier</b>.</li>
+</ol>
+<figure><img class="w40" src="captures/cal.png"><figcaption>Le choix de la date.</figcaption></figure>
+<h2>Séances hebdomadaires</h2>
+<p>Cochez <b>Répéter chaque semaine</b> et indiquez le nombre de semaines (de 2 à 20). Avec <b>Sauf jours fériés et vacances</b>, les semaines concernées sont sautées : le nombre de séances réellement créées est indiqué à côté. Les jours fériés et les vacances se règlent dans les préférences (voir 10.3).</p>
+<h2>Chevauchements et jours sans cours</h2>
+<p>Si la nouvelle séance chevauche une autre séance de la <b>même section</b>, ou tombe un jour férié, l'application l'indique et demande confirmation.</p>
+<h2>Reporter une séance</h2>
+<p>Dans le cadre <b>Marquer les absences</b>, choisissez la séance dans la liste (cochez <b>Voir les séances passées</b> pour les afficher aussi), puis cliquez sur <b>Éditer</b>. Pour une séance répétée, choisissez ce qui doit changer :</p>
+<ul>
+<li><b>Cette séance seulement</b> ;</li>
+<li><b>Cette séance et les suivantes</b> ;</li>
+<li><b>Toute la série</b>.</li>
+</ul>
+<p>Les autres séances sont décalées du même nombre de jours et prennent le nouvel horaire. Les présences déjà saisies sont conservées.</p>
+<div class="pair">
+<figure><img src="captures/edit.png"><figcaption>Reprogrammer.</figcaption></figure>
+<figure><img src="captures/suppr.png"><figcaption>Supprimer.</figcaption></figure>
+</div>
+<h2>Supprimer une séance</h2>
+<p><b>Supprimer</b> propose les mêmes choix. Les présences saisies pour les séances supprimées le sont aussi.</p>
+
+<h1>Faire l'appel</h1>
+<p>Toujours dans l'onglet <b>Accueil</b>, cadre <b>Marquer les absences</b> :</p>
+<ol>
+<li>Choisissez la séance dans la liste <b>Séance</b>. Les étudiants de la section s'affichent.</li>
+<li>Pour chaque étudiant, cliquez sur l'état voulu. Un nouveau clic sur l'état actif le retire (l'étudiant redevient « non marqué »).</li>
+<li>Le bouton <b>Tous présents</b> marque présents tous les étudiants qui ne sont pas encore marqués : il suffit ensuite de signaler les absents et les retards.</li>
+</ol>
+<figure><img class="w90" src="captures/appel.png"><figcaption>L'appel, avec les compteurs mis à jour en direct.</figcaption></figure>
+<table>
+<tr><th style="width: 22%">État</th><th>Signification</th></tr>
+<tr><td><span class="pill" style="background: #2e7d32">Présent</span></td><td>L'étudiant était présent.</td></tr>
+<tr><td><span class="pill" style="background: #c62828">Absent</span></td><td>Absence non justifiée : elle compte dans le taux d'absence.</td></tr>
+<tr><td><span class="pill" style="background: #ef6c00">Retard</span></td><td>L'étudiant est arrivé en retard. Ne compte pas comme une absence, sauf si vous l'avez choisi dans les préférences.</td></tr>
+<tr><td><span class="pill" style="background: #1565c0">Justifié</span></td><td>Absence justifiée (certificat…) : comptée à part.</td></tr>
+<tr><td><i>aucun</i></td><td>Non marqué : l'appel n'a pas encore été fait pour cet étudiant.</td></tr>
+</table>
+<p>Les choix sont enregistrés immédiatement. <b>Réinitialiser l'appel</b> efface, après confirmation, toutes les présences de la séance. <b>Rechercher</b> filtre la liste et <b>Imprimer</b> enregistre la feuille d'appel en PDF.</p>
+<h2>Faire l'appel au clavier</h2>
+<p>Une fois la séance choisie, une ligne en surbrillance indique l'étudiant courant. Chaque touche enregistre l'état et passe à l'étudiant suivant :</p>
+<table>
+<tr><th style="width: 22%">Touche</th><th>Action</th></tr>
+<tr><td><kbd>P</kbd></td><td>Présent</td></tr>
+<tr><td><kbd>A</kbd></td><td>Absent</td></tr>
+<tr><td><kbd>R</kbd></td><td>Retard</td></tr>
+<tr><td><kbd>J</kbd></td><td>Justifié</td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Étudiant précédent ou suivant, sans rien changer</td></tr>
+</table>
+<h2>Les alertes</h2>
+<p>En haut de l'onglet Accueil, un encart orange signale les <b>séances passées sans appel</b> et les <b>dépassements du seuil critique</b>. Cliquez dessus pour en voir le détail :</p>
+<figure><img class="w70" src="captures/alertes0.png"><figcaption>Séances dont l'appel reste à faire.</figcaption></figure>
+<ul>
+<li><b>Appels à faire</b> : un clic sur une séance ouvre directement son appel.</li>
+<li><b>Seuil critique</b> : un clic sur un étudiant ouvre sa fiche. Les dépassements de moins d'une semaine sont signalés.</li>
+</ul>
+
+<h1>Le calendrier</h1>
+<p>L'onglet <b>Calendrier</b> affiche les séances par <b>semaine</b> ou par <b>mois</b>, pour une section ou pour toutes.</p>
+<figure><img class="w90" src="captures/semaine.png"><figcaption>Vue par semaine : appels faits en vert, séances passées sans appel en orange.</figcaption></figure>
+<ul>
+<li><b>Vert</b> : appel fait. <b>Orange</b> : séance passée sans appel. <b>Bleu</b> : séance à venir. <b>Fond rouge clair</b> : jour férié ou vacances.</li>
+<li><b>Clic sur une séance</b> : ouvre son appel dans l'onglet Accueil.</li>
+<li><b>Clic sur un créneau libre</b> (semaine) ou <b>sur un jour</b> (mois) : ouvre la planification, avec la date déjà remplie, et l'heure en vue semaine. Vérifiez le semestre avant de planifier.</li>
+</ul>
+<figure><img class="w80" src="captures/mois.png"><figcaption>Vue par mois.</figcaption></figure>
+<h2>Exporter vers Google Agenda, Outlook ou un autre agenda</h2>
+<p><b>Exporter .ics</b> enregistre toutes les séances de l'année, pour la section choisie ou pour toutes. Le fichier contient le module, le type, la section et l'horaire, mais <b>aucun nom d'étudiant ni absence</b>.</p>
+<p>Dans Google Agenda, sur ordinateur :</p>
+<ol>
+<li>créez un agenda réservé aux séances, par exemple « Cours 2026-2027 » ;</li>
+<li>ouvrez <b>Paramètres</b>, <b>Importer et exporter</b>, puis choisissez le fichier et cet agenda.</li>
+</ol>
+<div class="note"><b>Bon à savoir</b>L'agenda n'est pas mis à jour automatiquement : après une modification, exportez et importez de nouveau. Une séance supprimée dans l'application reste dans l'agenda : effacez-la à la main, ou videz l'agenda réservé avant de réimporter.</div>
+
+<h1>Synthèse des absences</h1>
+<p>L'onglet <b>Synthèse</b> récapitule, pour un module, les absences de chaque étudiant.</p>
+<figure><img class="w80" src="captures/synthese.png"><figcaption>Synthèse du module Algorithmique (Cours et TP).</figcaption></figure>
+<ol>
+<li>Choisissez le <b>semestre</b>, la <b>section</b> et le <b>module</b>.</li>
+<li>Cochez les <b>types de séances</b> à prendre en compte (par exemple Cours et TP).</li>
+</ol>
+<h2>Lire le tableau</h2>
+<ul>
+<li><b>Nombre de séances : 26 / 34</b> : séances <b>effectuées</b> (passées et pointées) sur séances planifiées. Les séances passées non pointées sont signalées en orange.</li>
+<li><b>Nombre d'absences</b> : absences non justifiées, suivies des absences justifiées. « 5 + 1 J » signifie 5 absences non justifiées et 1 justifiée.</li>
+<li><b>Pourcentage</b> : le taux d'absence de l'étudiant (voir chapitre 11).</li>
+<li>La couleur de la ligne indique le niveau : vert jusqu'au seuil d'alerte (15 % par défaut), orange jusqu'au seuil critique (30 %), rouge au-delà.</li>
+<li>Cliquez sur un en-tête de colonne pour trier. Le champ de recherche filtre les étudiants.</li>
+</ul>
+<h2>Détail d'un étudiant et justifications</h2>
+<p><b>Double-cliquez</b> sur un étudiant pour afficher le détail de ses séances dans ce module. Pour le bilan de tous ses modules, cliquez plutôt sur <b>Fiche</b> (chapitre 8).</p>
+<figure><img class="w60" src="captures/detail.png"><figcaption>Détail des absences d'une étudiante.</figcaption></figure>
+<ul>
+<li>Cochez <b>Justifiée</b> pour transformer une absence en absence justifiée, et inversement.</li>
+<li>Saisissez une <b>note</b> (par exemple « Certificat médical ») : elle est enregistrée dès que vous quittez le champ.</li>
+</ul>
+<h2>Exports</h2>
+<ul>
+<li><b>Exporter CSV</b> : le tableau affiché, à ouvrir dans un tableur.</li>
+<li><b>Exporter Excel</b> : un classeur <code>.xlsx</code> de toute la section, avec un onglet par module du semestre et tous les types de séances.</li>
+<li><b>Imprimer</b> : le tableau en PDF, avec la section, le module, les types de séances et la règle de calcul.</li>
+</ul>
+<h2>Avertir les étudiants par e-mail</h2>
+<figure><img class="w80" src="captures/mails.png"><figcaption>Le menu E-mails…</figcaption></figure>
+<ul>
+<li><b>Copier les e-mails</b> : copie les adresses des étudiants au-dessus du seuil, à coller dans votre messagerie.</li>
+<li><b>Avertissement par e-mail</b> : ouvre votre logiciel de messagerie avec un message prêt, les étudiants en copie cachée. Si le modèle contient <code>{taux}</code>, un message individuel est proposé pour chaque étudiant.</li>
+</ul>
+<div class="note"><b>Bon à savoir</b>L'application n'envoie rien elle-même : relisez le message, puis envoyez-le depuis votre messagerie. Les étudiants concernés qui n'ont pas d'adresse e-mail sont signalés, avec leur nom.</div>
+
+<h1>Fiche étudiant</h1>
+<p>La fiche réunit le bilan d'un étudiant sur <b>tous les modules du semestre</b>. Elle est utile pour une convocation ou un conseil de discipline. Ouvrez-la avec le bouton <b>Fiche</b> dans <b>Gestion des Étudiants</b> ou <b>Synthèse</b>, ou en cliquant sur un étudiant dans les <b>Alertes</b>.</p>
+<figure><img class="w80" src="captures/fiche.png"><figcaption>Bilan d'une étudiante sur le semestre 1.</figcaption></figure>
+<ul>
+<li>Le tableau donne, pour chaque module et au total, les séances, les présences, les absences, les retards, les heures d'absence et le taux.</li>
+<li>La liste reprend les absences et les retards par date, avec leurs justifications.</li>
+<li><b>Exporter PDF</b> enregistre la fiche, avec la règle de calcul et les seuils.</li>
+</ul>
+<p>Tous les types de séances sont comptés. Le taux d'un module peut donc différer de celui de la Synthèse si vous n'y avez pas coché tous les types.</p>
+
+<h1>Statistiques</h1>
+<p>L'onglet <b>Statistiques</b> présente des chiffres et des graphiques <b>par module</b> et <b>par section</b>. Choisissez le semestre, la section et un module, ou « Tous les modules ».</p>
+<figure><img style="width: 62%" src="captures/stats.png"><figcaption>Statistiques de la section ICE5, tous modules.</figcaption></figure>
+<table>
+<tr><th style="width: 32%">Élément</th><th>Contenu</th></tr>
+<tr><td>Chiffres clés</td><td>Séances effectuées et planifiées, nombre d'étudiants, taux d'absence, étudiants au-dessus des seuils d'alerte et critique.</td></tr>
+<tr><td>Répartition des présences</td><td>Camembert : présents, absents, retards, justifiés, non marqués.</td></tr>
+<tr><td>Taux d'absence par module</td><td>Une barre par module de la section.</td></tr>
+<tr><td>Évolution par séance</td><td>Courbe du taux d'absence de chaque séance pointée, avec les seuils en pointillés.</td></tr>
+<tr><td>Étudiants les plus absents</td><td>Les dix étudiants au taux d'absence le plus élevé.</td></tr>
+<tr><td>Comparaison des sections</td><td>Taux d'absence de chaque section sur le semestre.</td></tr>
+</table>
+<p>Survolez une barre ou un point pour en afficher le détail. <b>Exporter PDF</b> enregistre les chiffres et les graphiques dans un document A4 paysage.</p>
+
+<h1>Préférences</h1>
+<p>Menu <b>≡</b>, puis <b>Préférences</b>. Elles valent pour toutes les bases ouvertes sur cet ordinateur. <b>Valeurs par défaut</b> rétablit les réglages d'origine. Rien ne change avant <b>Enregistrer</b>.</p>
+<h2>Alertes et calcul</h2>
+<figure><img class="w60" src="captures/pref0.png"><figcaption>Seuils et règle de calcul.</figcaption></figure>
+<ul>
+<li><b>Seuils</b> : taux au-delà desquels un étudiant passe en orange (15 %), puis en rouge (30 %).</li>
+<li><b>Par séances</b> : chaque séance compte pour une. <b>Par volume horaire</b> : une séance de 3 heures compte deux fois plus qu'une séance de 1 h 30.</li>
+<li><b>Convertir les retards en absences</b> : par exemple, 3 retards = 1 absence. La conversion est proportionnelle : un seul retard compte alors pour 1/3 d'absence.</li>
+</ul>
+<h2>Modèle d'e-mail</h2>
+<p>Adaptez l'objet et le texte de l'avertissement. Trois mots entre accolades sont remplacés automatiquement : <code>{module}</code>, <code>{seuil}</code> et <code>{taux}</code>, le taux propre à chaque étudiant.</p>
+<figure><img class="w60" src="captures/pref1.png"><figcaption>Le modèle proposé par défaut.</figcaption></figure>
+<h2>Jours fériés et vacances</h2>
+<figure><img class="w60" src="captures/pref2.png"><figcaption>Jours fériés de Tunisie et vacances universitaires.</figcaption></figure>
+<ul>
+<li>Les jours fériés de <b>Tunisie</b> sont proposés par défaut. Décochez un jour travaillé.</li>
+<li>Les dates des <b>fêtes religieuses</b> sont estimées, à un jour près. Quand la date officielle est connue, décochez l'estimation si elle est fausse et ajoutez la bonne.</li>
+<li>Les <b>vacances</b> de 2026-2027 sont fournies. Ajoutez celles des autres années : dates de début et de fin, puis <b>Ajouter</b>.</li>
+<li><b>Importer .ics…</b> : reprend les journées entières d'un calendrier, par exemple celui des jours fériés de Google Agenda. Cochez celles à garder. Les événements à heure fixe sont ignorés.</li>
+</ul>
+<h2>Affichage</h2>
+<p>Choisissez le thème <b>Clair</b>, <b>Sombre</b> ou <b>Système</b>, qui suit le réglage de l'ordinateur. Les exports PDF restent toujours en clair.</p>
+
+<h1>Règles de calcul</h1>
+<table>
+<tr><th style="width: 30%">Terme</th><th>Définition</th></tr>
+<tr><td>Séance planifiée</td><td>Toute séance créée, passée ou à venir.</td></tr>
+<tr><td>Séance effectuée</td><td>Séance passée pour laquelle l'appel a été fait (au moins un étudiant marqué).</td></tr>
+<tr><td>Présences saisies</td><td>Séances passées où l'étudiant a été marqué présent, absent, en retard ou justifié. Une séance où il n'est pas marqué ne compte pas pour lui.</td></tr>
+<tr><td>Taux d'absence</td><td>Absences non justifiées / présences saisies. La règle est la même dans la Synthèse, les Statistiques, la fiche étudiant, les alertes et les exports.</td></tr>
+<tr><td>Types de séances</td><td>La Synthèse ne compte que les types cochés. Les Statistiques, la fiche et les alertes les comptent tous.</td></tr>
+<tr><td>Retard</td><td>Ne compte pas comme une absence, sauf conversion choisie dans les préférences.</td></tr>
+<tr><td>Absence justifiée</td><td>N'est pas comptée comme une absence, mais fait partie des présences saisies.</td></tr>
+<tr><td>Volume horaire</td><td>Si ce mode est choisi : heures d'absence non justifiée / heures de présences saisies.</td></tr>
+<tr><td>Seuils</td><td>Vert : jusqu'au seuil d'alerte. Orange : jusqu'au seuil critique. Rouge : au-delà.</td></tr>
+</table>
+<div class="note"><b>Exemple</b>Sur 12 séances effectuées, un étudiant est marqué 10 fois : 7 présences, 2 absences et 1 absence justifiée. Son taux est de 2 / 10 = 20 %.</div>
+
+<h1>Questions fréquentes</h1>
+<h3>Le bouton Supprimer reste grisé.</h3>
+<p>Sélectionnez d'abord un ou plusieurs éléments avec <b>Ctrl + clic</b>.</p>
+<h3>Le bouton Planifier est grisé.</h3>
+<p>Aucun module n'existe pour cette section et ce semestre : créez-en un dans <b>Gestion des Modules</b>.</p>
+<h3>Je ne trouve pas une séance passée dans la liste.</h3>
+<p>Cochez <b>Voir les séances passées</b> dans le cadre Marquer les absences, ou ouvrez-la depuis le calendrier.</p>
+<h3>La Synthèse signale des séances « non pointées ».</h3>
+<p>Des séances passées n'ont pas encore d'appel : ouvrez-les depuis les alertes de l'Accueil et marquez les présences.</p>
+<h3>Des étudiants n'ont pas été importés.</h3>
+<p>L'aperçu indique la raison pour chaque ligne en rouge. Corrigez le fichier et relancez l'import.</p>
+<h3>Comment changer d'année universitaire ?</h3>
+<p>Menu <b>≡</b>, puis cliquez sur une des <b>bases récentes</b>, ou sur <b>Ouvrir</b> et choisissez le fichier de l'année voulue.</p>
+<h3>Rien ne se passe quand je clique sur « Avertissement par e-mail ».</h3>
+<p>Vérifiez qu'un logiciel de messagerie est défini par défaut sur votre ordinateur. Sinon, utilisez <b>Copier les e-mails</b>.</p>
+<h3>Deux onglets affichent des taux différents pour un étudiant.</h3>
+<p>Dans la Synthèse, cochez tous les types de séances : les autres écrans les comptent tous.</p>
+<h3>Le message « Impossible d'ouvrir la base » s'affiche.</h3>
+<p>Le fichier est illisible, n'est pas une base de l'application ou n'a pas pu être mis à jour. Il n'est pas modifié. Ouvrez votre dernière sauvegarde.</p>
+</main>
+</body>
+</html>

@@ -115,6 +115,10 @@ E002;Trabelsi;Amel;
 
 Un **aperçu** montre toutes les lignes avant l'import. Celles en erreur sont signalées et ne sont pas importées : colonnes, numéro ou nom manquants, numéro d'inscription en double dans le fichier ou déjà présent dans la base. Rien n'est enregistré avant la validation.
 
+## 📖 Manuel
+
+Le manuel est dans [docs/Manuel_utilisation.pdf](docs/Manuel_utilisation.pdf). Sa source et la façon de le recréer sont dans [docs/manuel/](docs/manuel/README.md).
+
 ## 🏗️ Architecture
 
 | Dossier | Rôle |
@@ -126,7 +130,8 @@ Un **aperçu** montre toutes les lignes avant l'import. Celles en erreur sont si
 | `managers/` | Services : ouverture des bases, étudiants et import CSV, impression et exports, préférences |
 | `planner/` | Planification des séances, séries, détection des conflits et jours fériés |
 | `misc/` | Fonctions communes et écriture des classeurs Excel |
-| `packaging/`, `.github/workflows/` | Installateurs Windows, macOS et Linux |
+| `tests/` | Tests automatiques (Qt Test) |
+| `packaging/`, `.github/workflows/` | Installateurs Windows, macOS et Linux, tests automatiques sur GitHub |
 | `qml/` | Couleurs des thèmes (`Theme.qml`) et composants réutilisables (`MyButton`, `MyComboBox`, `MyDialog`, graphiques `MyPieChart`, `MyBarChart`, `MyLineChart`…) |
 | `ui/pages/` | Pages des onglets |
 | `ui/dialogs/`, `ui/components/` | Boîtes de dialogue et composants de mise en page |
@@ -150,14 +155,24 @@ cmake --build build
 
 Le projet peut aussi être ouvert directement dans **Qt Creator** (`CMakeLists.txt`).
 
+## 🧪 Tests
+
+```bash
+cmake -S . -B build -G Ninja -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH=/chemin/vers/Qt/6.8.x/gcc_64
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Les tests n'utilisent jamais les données de l'utilisateur : voir [tests/README.md](tests/README.md).
+
 ## 📦 Installateurs
 
 Installateur Windows, image disque macOS, paquet `.deb` et AppImage : voir [packaging/README.md](packaging/README.md).
 
 ## 🚧 État du projet
 
-🟡 **En développement actif** : version 1.0.0 Alpha.
+🟡 **En développement actif** : la version est indiquée dans `CMakeLists.txt`.
 
 ## 📄 Licence
 
-Distribué sous licence **GNU GPL v3** (voir [LICENSE](LICENSE)).
+Distribué sous licence **GNU GPL v3** (voir [LICENSE](LICENSE)). Qt et les autres composants livrés avec les installateurs sont décrits dans [packaging/licences/LICENCES.md](packaging/licences/LICENCES.md).

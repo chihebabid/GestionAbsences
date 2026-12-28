@@ -536,6 +536,18 @@ Rectangle {
                         onClicked: mailMenu.popup()
                         Menu {
                             id: mailMenu
+                            // Largeur du plus long choix : le seuil doit rester lisible
+                            width: {
+                                let widest = 0
+                                for (let i = 0; i < count; ++i)
+                                    widest = Math.max(widest, itemAt(i).implicitWidth)
+                                return widest + leftPadding + rightPadding
+                            }
+                            background: Rectangle {
+                                color: Theme.surface
+                                border.color: Theme.accent
+                                radius: 4
+                            }
                             MenuItem {
                                 text: "Copier les e-mails (> " + preferences.warningThreshold + " %)"
                                 onTriggered: syntheseInterface.copyMails(preferences.warningThreshold)

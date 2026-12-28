@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(GestionAbsences VERSION 1.0.0 LANGUAGES CXX)
+# Version affichée dans l'application et le manuel. Vider le suffixe pour la version finale
+set(APP_VERSION_SUFFIX " Alpha")
+set(APP_VERSION "${PROJECT_VERSION}${APP_VERSION_SUFFIX}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -80,6 +83,8 @@ target_include_directories(appGestionAbsences PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/dal/sqlite
 )
 
+target_compile_definitions(appGestionAbsences PRIVATE "APP_VERSION=\"${APP_VERSION}\"")
+
 target_link_libraries(appGestionAbsences
     PRIVATE Qt6::Core Qt6::Quick Qt6::Sql Qt6::QuickControls2 Qt6::PrintSupport Qt6::Svg
 )
@@ -100,3 +105,10 @@ install(TARGETS appGestionAbsences
 
 # Installateurs (voir packaging/README.md)
 include(packaging/packaging.cmake)
+
+# Tests automatiques (voir tests/README.md)
+option(BUILD_TESTING "Compiler les tests" OFF)
+if(BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

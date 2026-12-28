@@ -31,18 +31,26 @@ MyDialog {
             Layout.alignment: Qt.AlignHCenter
         }
 
-        // Version (optional, can be customized)
         Label {
-            text: "Version 1.0.0 Alpha"
+            text: "Version " + Qt.application.version
             font.pixelSize: 14
             Layout.alignment: Qt.AlignHCenter
         }
 
         // Project Details
         Label {
-            text: "Projet open-source sous licence GNU GPL v3"
+            text: "Projet open-source sous licence GNU GPL v3, sans aucune garantie"
             font.pixelSize: 12
             Layout.alignment: Qt.AlignHCenter
+        }
+
+        // Licences
+        Label {
+            text: "Utilise Qt 6 (GNU LGPL v3). Les textes des licences sont livrés avec l'application, dans le dossier « licences »."
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            Layout.fillWidth: true
         }
 
         // Company
