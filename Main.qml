@@ -189,13 +189,13 @@ ApplicationWindow {
                 text: "Statistiques"
             }
             TabButton {
-                text: "Gestion des Sections"
+                text: "Sections"
             }
             TabButton {
-                text: "Gestion des Modules"
+                text: "Modules"
             }
             TabButton {
-                text: "Gestion des Étudiants"
+                text: "Étudiants"
             }
         }
 

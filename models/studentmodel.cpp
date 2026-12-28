@@ -25,7 +25,7 @@ int StudentModel::selectedCount() const {
 
 QVariant StudentModel::data(const QModelIndex &index, int role) const {
     if (!index.isValid() || index.row() < 0 || index.row() >= m_data.size()) {
-        qDebug() << __PRETTY_FUNCTION__<<" - Invalid index: " << index.row();
+        qDebug() << Q_FUNC_INFO << " - Invalid index: " << index.row();
         return {};
     }
     const StudentRecord &student {m_data[index.row()]};

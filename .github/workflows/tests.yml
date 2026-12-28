@@ -44,5 +44,5 @@ jobs:
         shell: bash
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH="$(cygpath -m "$QT_ROOT_DIR")"
-          cmake --build build
+          cmake --build build -- -k 0      # Signaler toutes les erreurs, pas seulement la première
           ctest --test-dir build --output-on-failure

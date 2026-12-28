@@ -32,7 +32,7 @@ L'interface est organisée en onglets. Le menu latéral donne accès aux bases, 
 
 ### 🧑‍🎓 Fiche étudiant
 
-- Bouton **Fiche** dans *Gestion des Étudiants* et *Synthèse*, ou clic sur un étudiant dans les *Alertes*
+- Bouton **Fiche** dans *Étudiants* et *Synthèse*, ou clic sur un étudiant dans les *Alertes*
 - Bilan sur **tous les modules du semestre** : présences, absences, retards, heures et taux par module et au total
 - Liste datée des absences et retards, avec justifications, et **export PDF individuel**
 
@@ -165,9 +165,6 @@ ctest --test-dir build --output-on-failure
 
 Les tests n'utilisent jamais les données de l'utilisateur : voir [tests/README.md](tests/README.md).
 
-## 📦 Installateurs
-
-Installateur Windows, image disque macOS, paquet `.deb` et AppImage : voir [packaging/README.md](packaging/README.md).
 
 ## 🚧 État du projet
 

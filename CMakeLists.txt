@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(GestionAbsences VERSION 1.0.0 LANGUAGES CXX)
-# Version affichée dans l'application et le manuel. Vider le suffixe pour la version finale
-set(APP_VERSION_SUFFIX " Alpha")
-set(APP_VERSION "${PROJECT_VERSION}${APP_VERSION_SUFFIX}")
+# Version affichée dans l'application et le manuel : « 1.0 (Community Edition) »
+set(APP_VERSION_SUFFIX " (Community Edition)")
+set(APP_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}${APP_VERSION_SUFFIX}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

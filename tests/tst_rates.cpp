@@ -7,6 +7,7 @@
 #include "testenvironment.h"
 #include <QClipboard>
 #include <QSignalSpy>
+#include <algorithm>
 
 class TestRates : public QObject {
     Q_OBJECT
