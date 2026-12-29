@@ -20,7 +20,7 @@ MONTHS = ["Janvier", "F√©vrier", "Mars", "Avril", "Mai", "Juin", "Juillet", "Ao√
 
 def app_version():
     cmake = (HERE.parent.parent / "CMakeLists.txt").read_text(encoding="utf-8")
-    number = re.search(r"project\(\S+ VERSION (\d+\.\d+)", cmake)[1]
+    number = re.search(r"project\(\S+ VERSION (\d+\.\d+\.\d+)", cmake)[1]
     return number + re.search(r'set\(APP_VERSION_SUFFIX "(.*)"\)', cmake)[1]
 
 

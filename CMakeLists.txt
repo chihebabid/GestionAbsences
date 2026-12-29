@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(GestionAbsences VERSION 1.0.0 LANGUAGES CXX)
-# Version affichée dans l'application et le manuel : « 1.0 (Community Edition) »
+project(GestionAbsences VERSION 1.1.0 LANGUAGES CXX)
+# Version affichée dans l'application et le manuel : « 1.1.0 (Community Edition) »
 set(APP_VERSION_SUFFIX " (Community Edition)")
-set(APP_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}${APP_VERSION_SUFFIX}")
+set(APP_VERSION "${PROJECT_VERSION}${APP_VERSION_SUFFIX}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Certaines distributions, dont KDE neon, ne déclarent pas les plugins QML par défaut, ce qui
 # provoque un avertissement par plugin à la configuration
 set(QT_SKIP_AUTO_QML_PLUGIN_INCLUSION OFF)
-find_package(Qt6 REQUIRED COMPONENTS Core Qml Quick Sql QuickControls2 PrintSupport Svg)
+find_package(Qt6 REQUIRED COMPONENTS Core Qml Quick Sql QuickControls2 PrintSupport Svg Network)
 
 
 set(CMAKE_AUTORCC ON)
@@ -57,6 +57,7 @@ qt_add_qml_module(appGestionAbsences
     SOURCES models/agendamodel.h models/agendamodel.cpp
     SOURCES models/studentreport.h models/studentreport.cpp
     SOURCES managers/preferences.h managers/preferences.cpp
+    SOURCES managers/updatechecker.h managers/updatechecker.cpp
     SOURCES planner/holidays.h planner/holidays.cpp
     SOURCES planner/icalendar.h planner/icalendar.cpp
     # Couche d'accès aux données indépendante du SGBD
@@ -72,7 +73,7 @@ qt_add_qml_module(appGestionAbsences
 set_target_properties(appGestionAbsences PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER com.enhancetech.gestionabsences
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
 )
@@ -86,10 +87,12 @@ target_include_directories(appGestionAbsences PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/dal/sqlite
 )
 
-target_compile_definitions(appGestionAbsences PRIVATE "APP_VERSION=\"${APP_VERSION}\"")
+target_compile_definitions(appGestionAbsences PRIVATE "APP_VERSION=\"${APP_VERSION}\""
+    # Version sans suffixe, comparée à celle du site pour les mises à jour
+    "APP_VERSION_NUMBER=\"${PROJECT_VERSION}\"")
 
 target_link_libraries(appGestionAbsences
-    PRIVATE Qt6::Core Qt6::Quick Qt6::Sql Qt6::QuickControls2 Qt6::PrintSupport Qt6::Svg
+    PRIVATE Qt6::Core Qt6::Quick Qt6::Sql Qt6::QuickControls2 Qt6::PrintSupport Qt6::Svg Qt6::Network
 )
 
 

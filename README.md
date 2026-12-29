@@ -78,6 +78,10 @@ Communes à toutes les bases, elles sont enregistrées pour l'utilisateur :
 - **Jours fériés** de Tunisie par défaut. Les dates des fêtes religieuses sont estimées, à un jour près : elles peuvent être décochées et remplacées
 - **Vacances** : celles de l'année universitaire 2026-2027 sont fournies, les autres sont à ajouter ou à **importer d'un calendrier `.ics`** (ex. jours fériés de Google Agenda). Les journées entières de l'année affichée sont proposées dans une liste à cocher ; les événements à heure fixe sont ignorés
 
+### 🔄 Mises à jour
+
+Menu **À propos**, **Rechercher les mises à jour** : l'application compare sa version à celle publiée sur [www.enhancetech.tn](https://www.enhancetech.tn/gestion-absences.html), puis propose d'ouvrir la page de téléchargement. Rien n'est vérifié sans action de l'utilisateur, et aucune donnée des bases n'est envoyée.
+
 ### 🗂️ Gestion des sections, modules et étudiants
 
 - Ajout, renommage (édition directe dans la liste) et suppression avec confirmation
@@ -127,7 +131,7 @@ Le manuel est dans [docs/Manuel_utilisation.pdf](docs/Manuel_utilisation.pdf). S
 | `dal/` | Couche d'accès aux données : entités, interfaces des dépôts (`repositories.h`) et point d'accès `dal::dataStore()` |
 | `dal/sqlite/` | Implémentation SQLite des dépôts |
 | `models/` | Modèles exposés au QML (sections, modules, séances, étudiants, synthèse, statistiques…) |
-| `managers/` | Services : ouverture des bases, étudiants et import CSV, impression et exports, préférences |
+| `managers/` | Services : ouverture des bases, étudiants et import CSV, impression et exports, préférences, recherche de mises à jour |
 | `planner/` | Planification des séances, séries, détection des conflits et jours fériés |
 | `misc/` | Fonctions communes et écriture des classeurs Excel |
 | `tests/` | Tests automatiques (Qt Test) |
@@ -141,7 +145,7 @@ Les modèles et les services ne dépendent que des interfaces de `dal/`. Pour ch
 
 ## ✅ Prérequis
 
-- Qt 6.8 ou plus récent, avec les modules Core, Qml, Quick, QuickControls2, Sql (pilote SQLite), PrintSupport et Svg
+- Qt 6.8 ou plus récent, avec les modules Core, Qml, Quick, QuickControls2, Sql (pilote SQLite), PrintSupport, Svg et Network
 - CMake 3.16+
 - Un compilateur C++ 17
 

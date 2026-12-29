@@ -16,7 +16,7 @@ add_library(absencesCore STATIC ${core_sources})
 get_target_property(core_includes appGestionAbsences INCLUDE_DIRECTORIES)
 target_include_directories(absencesCore PUBLIC ${core_includes})
 target_link_libraries(absencesCore PUBLIC
-    Qt6::Core Qt6::Quick Qt6::Sql Qt6::QuickControls2 Qt6::PrintSupport Qt6::Svg)
+    Qt6::Core Qt6::Quick Qt6::Sql Qt6::QuickControls2 Qt6::PrintSupport Qt6::Svg Qt6::Network)
 
 function(add_absences_test name)
     qt_add_executable(${name} ${name}.cpp testenvironment.h)
@@ -34,6 +34,7 @@ add_absences_test(tst_planning)
 add_absences_test(tst_rates)
 add_absences_test(tst_exchange)
 add_absences_test(tst_years)
+add_absences_test(tst_update)
 
 # Démarrage de la véritable application. Sous Linux seulement : c'est le seul système où son dossier
 # de données peut être redirigé de l'extérieur

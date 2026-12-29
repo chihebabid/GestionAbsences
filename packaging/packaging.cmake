@@ -90,6 +90,8 @@ else()
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS
         ${CMAKE_BINARY_DIR}/_CPack_Packages/Linux/DEB/GestionAbsences-${PROJECT_VERSION}-Linux/usr/lib/gestion-absences/lib)
+    # Connexion HTTPS, pour la recherche de mises à jour : chargé à l'exécution, donc non détecté ci-dessus
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "libssl3 | libssl3t64, ca-certificates")
     set(CPACK_PACKAGE_FILE_NAME "GestionAbsences-${PROJECT_VERSION}-Linux")
 endif()
 include(CPack)

@@ -11,6 +11,7 @@
 #include "presencemodel.h"
 #include "printermanager.h"
 #include "preferences.h"
+#include "updatechecker.h"
 
 #include "summarytablemodel.h"
 #include "datastore.h"
@@ -54,6 +55,7 @@ int main(int argc, char *argv[])
     PresenceModel presenceModel;
     PrinterManager printerManage;
     SummaryTableModel summaryTableModel{};
+    UpdateChecker updateChecker{APP_VERSION_NUMBER};
     auto studentManager {new StudentManager{&app}};
 
     // Déclaré après les modèles : détruit en premier à la fermeture, pendant que
@@ -70,6 +72,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("printerManage", &printerManage);
     engine.rootContext()->setContextProperty("summaryTableModel", &summaryTableModel);
     engine.rootContext()->setContextProperty("studentManager", studentManager);
+    engine.rootContext()->setContextProperty("updateChecker", &updateChecker);
 
     QObject::connect(
         &engine,

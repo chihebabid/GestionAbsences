@@ -9,6 +9,7 @@ MyDialog {
     title: "À propos de Gestion des Absences"
     cancelable: false
     width: 400
+    onClosed: updateChecker.reset()
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
@@ -65,6 +66,25 @@ MyDialog {
             text: "Développeur : Chiheb Ameur ABID"
             font.pixelSize: 12
             Layout.alignment: Qt.AlignHCenter
+        }
+
+        // Mises à jour
+        MyButton {
+            text: updateChecker.updateAvailable ? "Télécharger la nouvelle version" : "Rechercher les mises à jour"
+            enabled: !updateChecker.checking
+            implicitHeight: 40
+            Layout.alignment: Qt.AlignHCenter
+            onClicked: updateChecker.updateAvailable ? updateChecker.openDownloadPage() : updateChecker.check()
+        }
+
+        Label {
+            text: updateChecker.message
+            visible: text !== ""
+            font.pixelSize: 12
+            font.bold: updateChecker.updateAvailable
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            Layout.fillWidth: true
         }
 
         // Spacer to push content to the center

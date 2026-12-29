@@ -13,6 +13,7 @@ ctest --test-dir build --output-on-failure
 | `tst_rates` | Taux d'absence (Synthèse, Statistiques, fiche étudiant), seuils, alertes, appel, e-mails |
 | `tst_exchange` | Import CSV, calendriers `.ics`, exports PDF, CSV et Excel |
 | `tst_years` | Nouvelle année, bases récentes, sauvegarde et erreurs d'ouverture |
+| `tst_update` | Recherche de mise à jour : comparaison des versions, erreurs du site et du réseau |
 | `tst_startup` | L'application démarre sans erreur QML (Linux) |
 
 ## Protection des données
